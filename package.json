@@ -1,0 +1,13 @@
+{
+  "name": "douqian",
+  "version": "1.17.0-beta",
+  "private": true,
+  "description": "豆签 · 离线咖啡豆标签设计与蓝牙打印",
+  "scripts": {
+    "build": "python3 build.py",
+    "test": "npm run build && python3 tests/test-package.py && python3 tests/test-launch.py && python3 tests/test-wifi.py && node tests/test-fields.cjs && node tests/test-safety.cjs && node tests/test-lp.cjs && node tests/test-b1.cjs"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "0.1.100"
+  }
+}

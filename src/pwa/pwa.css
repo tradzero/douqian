@@ -1,0 +1,14 @@
+.installRow{display:flex;align-items:center;gap:12px;margin-left:auto;margin-right:14px}
+#install{color:#174e3f;font-weight:600;background:#e1ece1;min-height:36px;padding:0 12px}
+#offline{font-size:12px;color:#77501d;display:flex;align-items:center;gap:6px}
+#offline:before{content:"";height:7px;width:7px;border-radius:50%;background:#c28138}
+#offline.ready{color:#486555}
+#offline.ready:before{background:#448257}
+@media(max-width:620px){
+ .models{flex-wrap:wrap;gap:6px}
+ .installRow{flex:1 0 100%;order:3;margin:0;justify-content:space-between}
+ #install{min-height:32px;font-size:13px}
+ #offline{padding-left:5px}
+ .models~.workspace{margin-top:7px}
+}
+@media(display-mode:standalone){#install{display:none}}

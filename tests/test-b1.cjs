@@ -1,0 +1,159 @@
+const vm=require('node:vm'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {createCanvas,GlobalFonts}=require('@napi-rs/canvas');
+GlobalFonts.setAlias('Hiragino Sans GB','PingFang SC');
+fs.mkdirSync('test-results/b1',{recursive:true});
+const html=fs.readFileSync('dist/豆签-双机试用版.html','utf8');
+const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
+const svc='e7810a71-73ae-499d-8c15-faa9aef0c3f2',characteristic='bef8d6c9-9c21-4c9e-b632-bd58c1009f9f';
+function send(cmd,values){
+ const b=[cmd,values.length,...values];return Buffer.from([85,85,...b,b.reduce((a,b)=>a^b,0),170,170]);
+}
+async function run(test){
+ const el={},hist=[],handlers={},pageEvents={},size=test.endsWith('tall')?'50x70':'50x30',H=size==='50x30'?354:827;
+ const batch=test.startsWith('batch'),copies=test==='batch 99'?99:batch?3:1;
+ let pages=0,clock=0;
+ const make=(id)=>{
+   const tag=html.match(new RegExp('<[^>]+id="'+id+'"[^>]*>'))?.[0]||'';
+   const v=id==='stock'?size:tag.match(/value="([^"]*)"/)?.[1]||'';
+   return Object.assign(['preview','proof','pasteProof','canvas'].includes(id)?createCanvas(440,64):{},
+   {id,value:v,defaultValue:v,checked:false,dataset:{},style:{setProperty(){}},parentElement:{style:{}},open:false,
+    showModal(){this.open=true},close(){this.open=false},setAttribute(k,v){this[k]=v},
+    children:[],replaceChildren(){this.children=[]},append(...args){this.children.push(...args)}})
+ };
+ const get=id=>el[id]??=make(id);
+ const layouts=[0,1,2].map(()=>{const canvas=make('canvas');return {...make('layout'),querySelector:s=>s==='canvas'?canvas:{}}});
+ get('layouts').querySelectorAll=()=>layouts;
+ const event={addEventListener(k,f){handlers[k]=f},removeEventListener(k){delete handlers[k]}};
+ const rx=b=>handlers.characteristicvaluechanged({target:{value:new DataView(b.buffer,b.byteOffset,b.byteLength)}});
+ let opens=0,requests=0,finished=false,got=0;const pixels=[];
+ const writer={...event,properties:{notify:true,writeWithoutResponse:true},async startNotifications(){},async writeValueWithoutResponse(bytes){
+   let b=Buffer.from(bytes);if(b[0]===3){assert.equal(b.toString('hex'),'035555c10101c1aaaa');b=b.subarray(1)}
+   assert.equal(b.readUInt16BE(0),0x5555);assert.equal(b.readUInt16BE(b.length-2),0xaaaa);
+   assert.equal(b.subarray(2,-2).reduce((a,x)=>a^x,0),0);
+   const c=b[2],data=b.subarray(4,-3);assert.equal(data.length,b[3]);hist.push(c);
+   let reply;
+   if(c===193)reply=send(194,[3]);
+   else if(c===165)reply=send(181,[...Array(11).fill(0),test==='bad protocol'?2:3,2]);
+   else if(c===64){
+      assert.equal(data.toString('hex'),'08');
+      if(test==='timeout')return;
+      reply=send(72,[16,test==='B1'||(test==='swap'&&opens===2)?0:1]);
+      if(test==='bad crc')reply[6]^=1;
+   }else if(c===220){
+     assert.equal(data[0],4);
+     reply=send(217,test==='new firmware'?[1,2]:[0x1f,0x50,0x50,0x48,test==='open'?1:0,test==='paper'?1:0,1,0,0,0,0,0,0]);
+   }else if(c===33||c===35){assert.equal(data[0],c===33?3:1);reply=send(c+16,[1])}
+   else if(c===1){assert.deepEqual([...data],[0,copies,0,0,0,0,0,1,0]);reply=send(2,[test==='refused'?0:1])}
+   else if(c===0xa3){
+     if(finished){
+       if(batch)assert(el.stopBatch.hidden!==false);
+       if(pages===1&&test==='batch drop'){gatt.connected=false;handlers.gattserverdisconnected();return}
+       if(pages===1&&test==='batch stall')clock+=26000;
+       else if(pages===1&&test==='batch back')pages=0;
+       else if(test==='batch excess')pages=copies+1;
+       else pages++;
+       if(test==='batch slow')clock+=19000;
+     }
+     reply=send(0xb3,[0,pages,finished?100:0,finished?100:0]);
+   }
+   else if(c===0x13){assert.equal(data.readUInt16BE(0),H);assert.equal(data.readUInt16BE(2),576);assert.equal(data.readUInt16BE(4),copies);assert.equal(data.length,13);reply=send(test==='printer error'?0xdb:0x14,[1])}
+   else if(c===0x84||c===0x85){
+    if(test==='disconnect'){gatt.connected=false;handlers.gattserverdisconnected();return}
+    assert.equal(data.readUInt16BE(0),got);
+    const solid=c===0x85,line=solid?data.subarray(6):new Uint8Array(72),num=solid?data[5]:data[2];
+    assert.equal(line.length,72);
+    const bitstring=[...line].map(x=>x.toString(2).padStart(8,'0')).join('');
+    if(solid)assert.equal(data.readUInt16LE(3),bitstring.split('1').length-1);
+    pixels.push(bitstring.repeat(num));got+=num;return;
+   }else if(c===0xe3){assert.equal(got,H);finished=true;
+     reply=Buffer.concat([send(0xd3,[...[(H-1)>>8,(H-1)&255]]),send(0xe4,[1])]);
+   }else if(c===0xf3){assert(finished);assert.equal(pages,copies);reply=send(0xf4,[1])}
+   else throw Error('unexpected '+c);
+   if(test==='hidden before'&&c===35)env.document.hidden=true;
+   if(test==='unknown start'&&c===1)reply=send(2,[0xff]);
+   if(test==='unknown end'&&c===0xf3)reply=send(0xf4,[2]);
+   if(test==='end extra byte'&&c===0xf3)reply=send(0xf4,[1,1]);
+   if(test==='wrong page ack'&&c===0xe3)reply=send(0xe4,[2]);
+   if(test==='short rows'&&c===0xe3)reply=Buffer.concat([send(0xd3,[0,61]),send(0xe4,[1])]);
+   if(test==='no rows report'&&c===0xe3)reply=send(0xe4,[1]);
+   if(test==='zero progress'&&c===0xa3&&finished){pages=1;reply=send(0xb3,[0,1,0,0])}
+   if(test==='fragmented'){for(const item of reply)rx(Buffer.from([item]))}else rx(reply);
+ }};
+ const gatt={connected:false,async connect(){opens++;this.connected=true;return this},disconnect(){this.connected=false},
+ async getPrimaryService(id){assert.equal(id,svc);return {async getCharacteristic(key){assert.equal(key,characteristic);return writer}}}};
+ const bluetooth={async requestDevice(o){
+    requests++;assert.equal(o.filters[0].namePrefix,'B1');assert.equal(o.optionalServices[0],svc);
+    return {...event,gatt,id:'test',name:'B1-ABC'};
+ }};
+ const env={window:{isSecureContext:true,location:{protocol:'content:'},addEventListener(k,f){pageEvents[k]=f}},navigator:{userAgent:'Android',bluetooth},
+ document:{getElementById:get,createElement:make,querySelector:()=>make('tape')},setTimeout:(f,n)=>setTimeout(f,n>2000?120:0),clearTimeout};
+ env.Date=class extends Date{static now(){return clock}};
+ vm.runInNewContext(scripts,env);assert.equal(requests,0);assert.equal(el.preview.width,440);
+ require('./sample.cjs')(env,true);
+ el.b1Switch.onclick();assert.equal(el.preview.width,576);assert.equal(el.preview.height,H);assert.equal(requests,0);
+ if(test==='chooser'){
+  el.inspect.onclick();assert.equal(requests,0);await el.chooseTest.onclick();assert.equal(requests,1);assert.equal(opens,0);assert.equal(hist.length,0);return;
+ }
+ if(test==='card'||test==='tall'){
+  for(const [i,l] of layouts.entries()){
+   l.onclick();assert(!el.print.disabled,el.warning.textContent);
+   fs.writeFileSync('test-results/b1/'+size+'-'+i+'.png',el.preview.toBuffer('image/png'));
+   const v=el.process.value;el.process.value='氮气浸渍厌氧日晒后水洗干燥';el.fields.oninput();
+   assert(!el.print.disabled,el.warning.textContent);el.process.value=v;el.fields.oninput();
+  }
+  layouts[0].onclick();
+ }
+ await el.connect.onclick();assert.equal(requests,1);assert.equal(opens,1);assert(!gatt.connected);assert(hist.every(c=>[193,165,64,220].includes(c)));
+ if(['bad protocol','B1','bad crc','timeout','open','paper','new firmware'].includes(test)){
+   assert.equal(el.message.dataset.state,'error',test);assert.equal(el.linkState.textContent,'未连接');return;
+ }
+ assert.equal(el.message.dataset.state,'ok',el.log.textContent);
+ if(test==='switch'){el.lpSwitch.onclick();assert.equal(el.preview.width,440);assert.equal(el.linkState.textContent,'未连接');return}
+ if(batch){el.copies.value=String(copies);el.copies.oninput();assert.equal(el.printText.textContent,'打印 '+copies+' 张')}
+ await el.print.onclick();assert(el.confirmPrint.open,[el.message.textContent,el.warning.textContent,el.log.textContent].join("\n"));assert.equal(el.proof.height,H);assert.equal(opens,1);
+ if(batch){
+   assert.equal(el.sendText.textContent,'确认打印 '+copies+' 张');
+   assert.match(el.paperHint.textContent,/一次提交/);assert(el.copies.disabled);el.copies.value='4';
+ }
+ if(test==='cancel'){el.cancel.onclick();await el.send.onclick();assert.equal(opens,1);return}
+ const result=el.send.onclick();assert(el.lpSwitch.disabled);await el.send.onclick();await result;
+ assert.equal(opens,2);assert(!gatt.connected);assert(hist.filter(c=>c===1).length<=1);
+ assert.equal(el.copies.value,'1');assert(!el.copies.disabled);
+ if(test==='hidden before'){
+   assert(!hist.includes(1));assert(el.reviewNotice.hidden);assert.match(el.message.textContent,/后台/);return;
+ }
+ if(['unknown start','unknown end','end extra byte','wrong page ack','short rows','zero progress'].includes(test)){
+   assert.equal(el.message.dataset.state,'error');assert(!el.reviewNotice.hidden);assert.match(el.message.textContent,/未知/);
+   if(test==='unknown start')assert(!hist.includes(0x13));
+   if(test==='short rows')assert.match(el.log.textContent,/最高行号 61/);
+   if(test==='zero progress')assert.equal(hist.filter(c=>c===0xa3).length,4);
+   return;
+ }
+ if(test==='no rows report')assert.match(el.log.textContent,/最高行号 未提供/);
+ if(batch){
+   assert.equal(hist.filter(c=>c===0xe3).length,1);assert.equal(hist.filter(c=>c===0x13).length,1);
+   if(['batch drop','batch excess','batch back','batch stall'].includes(test)){
+     assert.equal(el.message.dataset.state,'error');assert(!hist.includes(0xf3));
+     assert.match(el.message.textContent,/仍可能继续打印/);
+     if(test!=='batch excess')assert.match(el.message.textContent,/已确认 1 \/ 3 张/);
+     if(test==='batch stall')assert.match(el.message.textContent,/未确认打印页数/);
+     if(['batch excess','batch back'].includes(test))assert.match(el.message.textContent,/页计数异常/);
+     return;
+   }
+   assert.equal(pages,copies);assert.equal(hist.filter(c=>c===0xf3).length,1);
+   assert.equal(hist.filter(c=>c===0xa3).length,copies+1);
+   assert(el.message.textContent.includes("已确认 "+copies+" 张"),el.message.textContent);
+ }
+ if(test==='swap'||test==='printer error'||test==='disconnect'||test==='refused'){
+   assert.equal(el.message.dataset.state,'error');assert(!hist.includes(0xe3));if(test==='swap')assert(!hist.includes(0x21));return
+ }
+ assert.equal(el.message.dataset.state,'ok',el.log.textContent);
+ assert.equal(hist.at(-1),0xf3);assert.equal(hist.filter(c=>c===1).length,1);
+ const d=el.proof.getContext('2d').getImageData(0,0,576,H).data;
+ const recovered=pixels.join('');assert.equal(recovered.length,d.length/4);
+ for(let i=0;i<recovered.length;i++)assert.equal(+recovered[i],d[i*4]===0?1:0);
+}
+(async()=>{for(const t of ['chooser','B1','bad protocol','bad crc','timeout','open','paper','new firmware','switch','cancel','swap','refused','printer error','disconnect','card','tall','fragmented','batch','batch tall','batch 99','batch slow','batch stall','batch drop','batch excess','batch back',
+ 'hidden before','unknown start','unknown end','end extra byte','wrong page ack','short rows','no rows report','zero progress']){
+ await run(t);console.log('PASS',t)
+}})().catch(e=>{console.error(e);process.exitCode=1})

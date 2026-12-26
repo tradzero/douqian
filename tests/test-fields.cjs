@@ -1,0 +1,145 @@
+const vm=require('node:vm'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {createCanvas,GlobalFonts}=require('@napi-rs/canvas');
+GlobalFonts.setAlias('Hiragino Sans GB','PingFang SC');
+const html=fs.readFileSync(process.argv[2]||'dist/豆签-双机试用版.html','utf8');
+const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
+const el={},make=id=>{
+  const tag=html.match(new RegExp('<[^>]+id="'+id+'"[^>]*>'))?.[0]||'';
+  const v=tag.match(/value="([^"]*)"/)?.[1]||'';
+  return Object.assign(['preview','proof','pasteProof','canvas'].includes(id)?createCanvas(440,64):{},
+  {id,value:v,defaultValue:v,checked:tag.includes(' checked'),dataset:{},style:{setProperty(){}},parentElement:{style:{}},open:false,focus(){},
+   showModal(){this.open=true},close(){this.open=false},setAttribute(k,v){this[k]=v},
+   children:[],replaceChildren(){this.children=[]},append(...args){this.children.push(...args)}})
+};
+const get=id=>el[id]??=make(id);
+const layouts=[0,1,2].map(()=>{const canvas=make('canvas');return {...make('layout'),querySelector:s=>s==='canvas'?canvas:{}}});
+get('layouts').querySelectorAll=()=>layouts;
+const env=vm.createContext({window:{isSecureContext:true,addEventListener(){}},navigator:{userAgent:'Android'},
+  document:{getElementById:get,createElement:make,querySelector:()=>make('tape')},setTimeout,clearTimeout});
+vm.runInContext(scripts,env);
+require('./sample.cjs')(env,true);
+const ctx=el.preview.getContext('2d'),fill=ctx.fillText,lines=[];
+ctx.fillText=function(s,x,y){lines.push([s,parseInt(ctx.font.split(' ')[1])]);return fill.call(ctx,s,x,y)};
+const dir='test-results/labels';
+fs.mkdirSync(dir,{recursive:true});
+const source=['-','"耶加雪菲烘焙"','埃塞俄比亚','?','深烘','未知','?','>1500','?'];
+function paste(rows){
+  el.pasteOpen.onclick();el.pasteText.value=rows.join('\n');el.pasteText.oninput();
+  assert(!el.pasteApply.disabled,el.pasteNotice.textContent);
+  el.pasteApply.onclick();
+}
+function sample(name,i){
+  lines.length=0;layouts[i].onclick();
+  const r=vm.runInContext('raster',env);
+  if(name){
+    console.log(name,i,'min',r.minHeight,r.overflow?'OVERFLOW':'',lines.map(a=>a.join('@')).join(' | '));
+    fs.writeFileSync(dir+'/'+name+'-'+i+'.png',el.preview.toBuffer('image/png'));
+  }
+  return {...r,text:lines.map(l=>l[0]).join('|')};
+}
+function all(name){return [0,1,2].map(i=>sample(name,i))}
+all('pincle');
+paste(source);
+const shot=all('ethiopia');
+el.clearDate.onclick();all('no-date');
+el.unknownDate.checked=true;el.unknownDate.oninput();el.headings.checked=false;el.headings.oninput();all('compact');
+el.headings.checked=true;el.stock.value='50x30';el.b1Switch.onclick();all('b1');
+require('./sample.cjs')(env);all('b1-default');
+el.lpSwitch.onclick();require('./sample.cjs')(env);
+el.process.value='氮气浸渍厌氧日晒后水洗干燥';all('long');
+
+assert.deepEqual([...shot[0].titleLines],['埃塞俄比亚','"耶加雪菲烘焙"']);
+for(const test of shot){
+  assert.equal(test.overflow,false);assert(test.minHeight>=12);
+  for(const bit of ['>1500 m','烘焙日期：未知','品种：?','海拔：','风味：?','深烘','"耶加雪菲烘焙"'])assert(test.text.includes(bit),test.text);
+  assert(!test.text.includes('"|耶'),test.text);
+}
+for(const pair of ['""','“”','「」','『』','＂＂',"''"]){
+  const name=pair[0]+'耶加雪菲烘焙'+pair[1];
+  const text='埃塞俄比亚 '+name;
+  const parts=env.breakText(ctx,text,2);
+  assert.deepEqual([...parts],['埃塞俄比亚',name]);
+  const split=env.breakText(ctx,text,3);
+  assert(!split.some(s=>s.endsWith(pair[0])&&!s.endsWith(pair[1])||s===pair[0]||s===pair[1]));
+  assert.equal(split.join('').replaceAll(' ',''),text.replaceAll(' ',''));
+}
+for(const [s,want] of [
+  ['>1500','>1500 m'],['> 1,500m','>1500 m'],['＞１５００ 米','>1500 m'],['>= 1,500 M','>=1500 m'],
+  ['约 1700米','约1700 m'],['1500+','1500+ m'],['≥1500 masl','≥1500 m'],['<1400 m','<1400 m'],
+  ['海拔：1650M','1650 m'],['海拔 1600m 至 1800米','1600–1800 m'],['1600-1800','1600–1800 m'],
+  ['?','?'],['未知','未知'],['不详','不详'],['1800mm',''],['>',''],['deep roast','']
+])assert.equal(env.formatAltitude(s),want,s);
+for(const text of ['?','？','未知','不详','unknown','烘焙日期：未知','2024-02-29','-']){
+  const rows=[...source];rows[5]=text;paste(rows);
+  const val=el.roasted.value,known=text.startsWith('2024');
+  assert.equal(val,known?text:text==='-'?'':'未知');
+  assert.equal(el.withYear.disabled,!known);assert.equal(el.unknownDate.checked,val==='未知');
+  assert.equal(el.calendar.value,known?text:'');assert.equal(el.altitude.value,'>1500');
+  assert.equal(el.pasteProof.toDataURL(),el.preview.toDataURL());
+}
+assert(env.parseBeanSheet('豆名：ABC\n烘焙日期：2026-02-29').error);
+assert(env.parseBeanSheet('豆名：ABC\n海拔：浅烘').error);
+el.dateStyle.value='on';el.unknownDate.checked=true;el.unknownDate.oninput();
+assert.equal(env.dateText(env.readItem()),'烘焙日期：未知');
+el.today.onclick();assert(!el.unknownDate.checked&&!el.withYear.disabled);
+el.calendar.value='2026-12-25';el.calendar.oninput();assert.equal(env.dateText(env.readItem()),'烘焙于 12/25');
+el.withYear.checked=true;el.withYear.oninput();assert.equal(env.dateText(env.readItem()),'烘焙于 2026-12-25');
+el.clearDate.onclick();assert.equal(env.dateText(env.readItem()),'');assert(!el.unknownDate.checked&&el.withYear.disabled);
+paste(source);
+for(const mode of ['supvan','50x30','50x70']){
+  if(mode==='supvan')el.lpSwitch.onclick();else{el.b1Switch.onclick();el.stock.value=mode}
+  for(const headings of [true,false]){
+    el.headings.checked=headings;
+    for(const mm of mode==='supvan'?[30,45,53,55,60,100]:[55]){
+      el.length.value=String(mm);
+      for(let i=0;i<3;i++){
+        const r=sample('',i);
+        assert(!r.overflow,mode+mm+' '+r.text);
+        const clean=r.text.replace(/[| ]/g,'');
+        for(const s of ['埃塞俄比亚','"耶加雪菲烘焙"','>1500m','深烘','烘焙日期：未知'])assert(clean.includes(s),[mode,mm,i,s,r.text].join(' '));
+        assert.equal((clean.match(/\?/g)||[]).length,3,r.text);
+        if(!headings)assert(!/品种：|海拔：|豆名：|风味：|国家：/.test(r.text));
+      }
+    }
+  }
+}
+console.log('PASS layout, unit, date, import and heading tests');
+env.location={protocol:'file:',pathname:'/local/bean.html'};
+const store=new Map();
+env.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+el.varietyPick.onclick();
+el.customChoice.value='SL28 / SL34、sl28';el.customChoice.oninput();el.saveTag.onclick();
+assert.deepEqual(el.varietyTags.children.map(b=>b.textContent),['SL28','SL34']);
+el.pickerDone.onclick();
+el.varietyTags.children[0].onclick();assert.equal(el.variety.value,'SL34');
+env.location.pathname='/another/bean.html';
+env.refreshTags();assert.equal(el.varietyTags.children.length,0);
+env.location.pathname='/local/bean.html';
+env.refreshTags();assert.equal(el.varietyTags.children.length,2);
+env.setNotes(['绿茶']);
+el.newNote.value='白桃, 桂花、白桃；Mango，mango';
+el.pickNotes.onclick();
+assert.equal(el.customChoice.value,el.newNote.value);
+el.saveTag.onclick();
+assert.deepEqual(el.notesTags.children.map(b=>b.textContent),['白桃','桂花','Mango']);
+assert.equal(el.notes.value,'绿茶');
+assert.equal(el.saveTagText.textContent,'保存已选');
+el.saveTag.onclick();
+assert.deepEqual(el.notesTags.children.map(b=>b.textContent),['绿茶','白桃','桂花','Mango']);
+el.flavorDone.onclick();
+assert.equal(el.notes.value,'绿茶 · 白桃 · 桂花 · Mango');
+el.notesTags.children[2].onclick();assert.equal(el.notes.value,'绿茶 · 白桃 · Mango');
+el.notesTags.children[2].onclick();assert.equal(el.notes.value,'绿茶 · 白桃 · Mango · 桂花');
+el.pickNotes.onclick();el.emptyFlavors.onclick();el.flavorBack.onclick();
+assert.equal(el.notes.value,'绿茶 · 白桃 · Mango · 桂花');
+assert.equal(el.notesTags.children.length,4);
+env.localStorage.setItem=()=>{throw Error('full')};
+el.pickNotes.onclick();el.customChoice.value='乌龙';el.customChoice.oninput();el.saveTag.onclick();
+assert.equal(el.tagNotice.dataset.error,'true');assert.equal(el.notesTags.children.length,4);
+assert.equal(el.customChoice.value,'乌龙');
+el.flavorDone.onclick();assert(el.notes.value.endsWith(' · 乌龙'));
+console.log('PASS custom flavor tags, saving selected flavors, cancellation and storage failure');
+el.countryPick.onclick();el.customChoice.value='中国';el.customChoice.oninput();el.saveTag.onclick();
+assert.equal(el.tagNotice.dataset.error,'true');assert.equal(el.countryTags.children.length,0);
+el.pickerDone.onclick();assert.equal(el.country.value,'中国');
+console.log('PASS tag storage scope, multiple choices and storage failure');
