@@ -67,6 +67,10 @@ npm test
 
 测试会重新构建，检查安装包内容、离线缓存清单、豆单解析、排版、蓝牙回复、超时、断连、连续打印和 ADB 启动流程。测试使用模拟设备，不会连接手机、打印机或走纸。样例点阵输出到 `test-results/`。固件应答、走纸和实际张数仍需实机验证。
 
-## 第三方说明
+## 开源许可
+
+豆签采用 [MIT 许可证](LICENSE)。单文件 HTML 和 PWA 安装包均包含许可声明。
+
+### 第三方说明
 
 精臣驱动参考 [niimbot-web-bluetooth](https://github.com/iscarelli/niimbot-web-bluetooth/tree/aa8d33baf36414f1c284792391373e5907535987) 和 [niimbluelib](https://github.com/MultiMote/niimbluelib) 的公开资料。构建时会把前者的 [MIT 许可声明](third_party/niimbot-web-bluetooth/LICENSE) 写入两种版本。

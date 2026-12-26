@@ -24,11 +24,13 @@ assert set(offline_files) == launcher["FILES"] - {"sw.js"}
 single = (dist / "豆签-双机试用版.html").read_text(encoding="utf-8")
 app = (site / "index.html").read_text(encoding="utf-8")
 assert 'data-pwa src="./pwa.js"' in app and '<script data-pwa' not in single
-license_text = Path("third_party/niimbot-web-bluetooth/LICENSE").read_text(encoding="utf-8")
-assert license_text in single and license_text in app
+for notice in ("LICENSE", "third_party/niimbot-web-bluetooth/LICENSE"):
+    license_text = Path(notice).read_text(encoding="utf-8")
+    assert license_text in single and license_text in app
+assert (bundle / "LICENSE").read_bytes() == Path("LICENSE").read_bytes()
 
 commands = {"Mac 启动豆签.command", "安卓 USB 打开豆签.command", "安卓无线打开豆签.command"}
-paths = commands | {"launch.py", "安装说明.md"} | {"site/" + name for name in launcher["FILES"]}
+paths = commands | {"LICENSE", "launch.py", "安装说明.md"} | {"site/" + name for name in launcher["FILES"]}
 with ZipFile(bundle.with_suffix(".zip")) as archive:
     assert sorted(archive.namelist()) == sorted(bundle.name + "/" + name for name in paths)
     for name in paths:

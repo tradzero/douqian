@@ -29,6 +29,8 @@ def insert(text, marker, replacement):
 
 def render():
     html = read(SRC / "page.html")
+    # Keep the notice inside the document so exported designs retain it too.
+    html = insert(html, "</head>", "<!--\n" + read(ROOT / "LICENSE") + "-->\n</head>")
     for filename in MODULES:
         code = read(SRC / filename)
         if filename == "b1.js":
@@ -79,6 +81,7 @@ def build():
     site["sw.js"] = insert(worker, "__BUILD__", version).encode()
 
     files = {"site/" + name: data for name, data in site.items()}
+    files["LICENSE"] = (ROOT / "LICENSE").read_bytes()
     files["launch.py"] = (ROOT / "tools/launch.py").read_bytes()
     files["安装说明.md"] = (ROOT / "docs/安装说明.md").read_bytes()
     for title, arg in (("Mac 启动豆签", ""), ("安卓 USB 打开豆签", " --android"),
