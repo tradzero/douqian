@@ -46,20 +46,20 @@ function paintCard(canvas,item,style,detailed){
   const pad=portrait?34:22,width=w-2*pad;
   const countryPrefix=!item.useTitle&&item.country&&item.bean.startsWith(item.country+" ");
   const splitCountry=(style===1||!!item.estate)&&countryPrefix;
-  const bean=countryPrefix?item.bean.slice(item.country.length+1):item.bean;
-  const title=splitCountry?bean:item.bean;
+  const title=splitCountry?item.bean.slice(item.country.length+1):item.bean;
   const date=dateText(item);
-  const notes=item.notes.replace(/\s*·\s*/g,"　");
+  const notes=item.notes;
   const reverse=style===2,frame=item.frame!==false;
   const face='-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
   let section="",problemField="",minHeight=Infinity,overflow=false,logoBlank=false,logoBox=null,brandLines=[],titleLines=[],methodLines=[];
   function font(px,weight){g.font=weight+" "+px+"px "+face}
   // 以字形实际着墨区域而非字距框为准，把每一行放在同一条中轴线上。
-  function fit(text,bw,bh,maxSize,weight){
+  function fit(text,bw,bh,maxSize,weight,wrap){
     if(!text||text.length>512||bw<8||bh<8){overflow=true;problemField=section;return null}
     font(28,weight);
     const variants=[[text]];
-    if(g.measureText(text).width*maxSize/28>bw&&bh>=32)variants.push(breakText(g,text,2));
+    if(g.measureText(text).width*maxSize/28>bw&&bh>=32)
+      variants.push(wrap?wrap():breakText(g,text,2));
     let best;
     for(const parts of variants){
       if(parts.length>1&&best?.size>=maxSize*.82)continue;
@@ -100,7 +100,7 @@ function paintCard(canvas,item,style,detailed){
   }
   const mark=!!(item.logo||item.brand||item.icon);
   // 一个字段由轻一些的抬头和正文组成。每一行单独试排，不让长备注压小其他行。
-  const cell=(label,value)=>value?{label:detailed?label:"",value}:null;
+  const cell=(label,value)=>value?{label:detailed&&label?label+"：":"",value}:null;
   const gap=portrait?38:28;
   function group(cells,size,weight,ratio,space){
     const runs=[];
@@ -116,8 +116,8 @@ function paintCard(canvas,item,style,detailed){
     for(const {label,value} of cells){
       const margin=runs.length?space:0;
       // 安卓中文字体的「重量」在 19 px 时实际只有 16 点高，短抬头尽量留足 20 px。
-      if(label)add(label,Math.min(size,Math.max(20,Math.round(size*ratio))),weight===800?600:500,margin);
-      add(value,size,weight,label?Math.round(size*.32):margin);
+      if(label)add(label,Math.min(size,Math.max(20,Math.round(size*ratio))),500,margin);
+      add(value,size,weight,label?Math.round(size*.12):margin);
     }
     return {runs,total,height:Math.max(...runs.map(r=>r.th))};
   }
@@ -130,18 +130,18 @@ function paintCard(canvas,item,style,detailed){
     }
     return null;
   }
-  function output(line,mid,center=w/2,invert=false){
-    g.fillStyle=invert?"#fff":"#000";
+  function output(line,mid){
+    g.fillStyle="#000";
     for(const r of line.runs){
       if(!overflow&&r.th<minHeight)problemField=section;
       minHeight=Math.min(minHeight,r.th);
       font(r.size,r.weight);
-      g.fillText(r.text,Math.round(center-line.total/2+r.x),Math.round(mid-r.th/2+r.asc));
+      g.fillText(r.text,Math.round((w-line.total)/2+r.x),Math.round(mid-r.th/2+r.asc));
     }
   }
   const sections=[];
   const add=(key,normal,tall,cells=[],name="")=>sections.push({key,units:portrait?tall:normal,cells,name});
-  const values=cells=>cells.map(c=>[c.label,c.value].filter(Boolean).join(" ")).join("　");
+  const values=cells=>cells.map(c=>c.label+c.value).join("　");
   const fits=(cells,px,space=gap)=>group(cells,px,600,.8,space).total<=width-6;
   const detailSize=portrait?37:26,footSize=portrait?24:20;
   const detailRows=[];
@@ -159,6 +159,7 @@ function paintCard(canvas,item,style,detailed){
     font(34,700);
     const long=item.brand&&g.measureText(item.brand).width>width*1.35;
     add("mark",long?68:52,long?125:103);
+    if(item.brand||item.logo)add("rule",12,18);
   }
   if(item.estate){
     const location=[cell("",splitCountry||item.useTitle?item.country:""),
@@ -170,10 +171,12 @@ function paintCard(canvas,item,style,detailed){
     }
   }else if(splitCountry||item.useTitle)detail("国家",cell("国家",item.country));
   add("title",reverse?81:77,148);
+  if(item.useTitle&&!mark&&(notes||item.process||item.roast||item.details.variety||item.details.altitude||detailRows.length))
+    add("rule",12,18);
   if(notes){
     const flavor=[cell("风味",notes)];
-    // 风味较多时先将全角空格收为半角宽，再决定是否缩字或换行。
-    if(!fits(flavor,detailSize))flavor[0].value=notes.replaceAll("　","\u2002");
+    // 空间不足时先收去间隔号两侧的空格，始终保留风味之间的「·」。
+    if(!fits(flavor,detailSize))flavor[0].value=notes.replace(/\s*·\s*/g,"·");
     add("notes",fits(flavor,25)?50:74,fits(flavor,34)?98:135,flavor);
   }
   const {variety,altitude,remark,weight}=item.details;
@@ -187,7 +190,7 @@ function paintCard(canvas,item,style,detailed){
   const stamp=cell("",date),memo=cell("备注",remark),mass=cell("重量",weight);
   const footer=[stamp,memo,mass].filter(Boolean);
   if(footer.length){
-    add("gap",19,34);
+    add(stamp?"rule":"gap",19,34);
     const foot=cells=>{
       if(!cells.length)return;
       const wrap=!fits(cells,18);
@@ -202,12 +205,17 @@ function paintCard(canvas,item,style,detailed){
     }
   }
   const natural=sections.reduce((n,row)=>n+row.units,0);
-  const factor=Math.min(1.45,(h-(portrait?62:32))/natural);
+  // 短纸优先从外侧留白给横线腾空间，保留可读字高。
+  const margin=portrait?62:h<300?22:32;
+  const factor=Math.min(1.45,(h-margin)/natural);
   let top=(h-natural*factor)/2;
   for(const {key,units,cells,name} of sections){
     section=name||{mark:"品牌",title:"标题",notes:"风味"}[key];
     const lane=units*factor,mid=top+lane/2;
-    if(key==="mark"){
+    if(key==="rule"){
+      g.fillStyle="#000";
+      g.fillRect(pad,Math.round(mid)-1,width,2);
+    }else if(key==="mark"){
       const space=lane*.84;
       if(item.icon){
         g.fillStyle="#000";drawBean(g,w/2,mid,Math.min(space,portrait?82:49));
@@ -235,11 +243,8 @@ function paintCard(canvas,item,style,detailed){
         const bar=Math.floor(lane*.94);
         g.fillStyle="#000";g.fillRect(pad,Math.round(mid-bar/2),width,bar);
       }
-      const pair=countryPrefix&&!splitCountry&&inline([{label:item.country,value:bean}],bw,bh,max,800,.57,0);
-      if(pair&&pair.runs[1].size>=Math.min(bh*.65,max*.60)){
-        output(pair,mid,w/2,reverse);
-        titleLines=[title];
-      }else titleLines=draw(fit(title,bw,bh,max,800),mid,reverse);
+      // 国家和豆名共用标题时整行测量和绘制，保持同一字号、字重和基线。
+      titleLines=draw(fit(title,bw,bh,max,800),mid,reverse);
     }else if(cells.length){
       const flavor=key==="notes",foot=key==="foot";
       const limit=flavor?(portrait?51:34):foot?footSize:detailSize;
@@ -249,7 +254,10 @@ function paintCard(canvas,item,style,detailed){
       if(line&&(!flavor&&lane<limit*2||line.runs.at(-1).size>=limit*.71)){
         output(line,mid);
       }else{
-        const lines=draw(fit(values(cells),width-4,bh,limit,bold),mid);
+        const text=values(cells);
+        const wrap=flavor&&text.includes("·")?()=>wrapFlavors(g,text):
+          key==="estate"&&cells.length===2&&cells.every(c=>fits([c],18))?()=>cells.map(c=>c.label+c.value):null;
+        const lines=draw(fit(text,width-4,bh,limit,bold,wrap),mid);
         if(name==="处理法或烘焙程度"&&cells[0].value===item.process)methodLines=lines;
       }
     }

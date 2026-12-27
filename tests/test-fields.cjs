@@ -133,20 +133,79 @@ paste([...nine,'20','混装']);
 el.headings.checked=true;
 for(const size of ['40x30','50x30','50x70']){
   env.setStock(size);
-  for(const row of all('weight-'+size)){
+  for(const [style,row] of all('weight-'+size).entries()){
     assert(!row.overflow&&row.minHeight>=12,row.text);
-    const sizes=new Map(row.drawn),flavor='李子　黄糖　绿茶';
-    for(const word of ['品种|SL28/SL34','海拔|1000/1300 m','处理法|水洗','烘焙程度|浅烘','备注|混装','重量|20g','风味|'+flavor])assert(row.text.includes(word),row.text);
+    const sizes=new Map(row.drawn),flavor='李子 · 黄糖 · 绿茶';
+    for(const word of ['品种：|SL28/SL34','海拔：|1000/1300 m','处理法：|水洗','烘焙程度：|浅烘','备注：|混装','重量：|20g','风味：|'+flavor])assert(row.text.includes(word),row.text);
     const details=['SL28/SL34','1000/1300 m','水洗','浅烘'].map(s=>sizes.get(s));
-    assert(sizes.get('卡马文迪')>sizes.get(flavor)&&sizes.get(flavor)>Math.max(...details),row.text);
+    const title=style===1?'卡马文迪':'肯尼亚 卡马文迪';
+    assert.deepEqual([...row.titleLines],[title]);
+    assert.equal(sizes.has('国家：'),style===1);
+    assert(sizes.get(title)>sizes.get(flavor)&&sizes.get(flavor)>Math.max(...details),row.text);
     assert(Math.max(sizes.get('混装'),sizes.get('20g'))<Math.min(...details),row.text);
     assert(row.text.indexOf(flavor)<row.text.indexOf('品种')&&row.text.indexOf('备注')>row.text.indexOf('浅烘'));
-    assert.doesNotMatch(row.text,/·|品种：|重量：/);
+    assert.doesNotMatch(row.text,/：：|肯尼亚：/);
+    assert.equal(row.text.match(/·/g)?.length,2);
   }
 }
 env.setStock('40x30');el.headings.checked=false;
 const compact=sample('',0).text;
 assert(compact.includes('20g')&&compact.includes('混装')&&!/重量|备注|风味|海拔|品种/.test(compact));
+assert(compact.includes('李子 · 黄糖 · 绿茶'));
+const manyNotes=[...nine];manyNotes[8]='红茶,榛子,太妃糖,奶油,焦糖';
+paste(manyNotes);
+for(const headings of [false,true]){
+  el.headings.checked=headings;
+  for(let i=0;i<3;i++){
+    const r=sample('',i);
+    assert(!r.overflow&&r.minHeight>=12,r.text);
+    assert(r.text.replace(/[|\s]/g,'').includes('红茶·榛子·太妃糖·奶油·焦糖'),r.text);
+    assert.equal(r.text.includes('风味：'),headings,r.text);
+  }
+}
+// 横线出现在品牌和日期的内侧；没有相应内容时不保留空线。
+function countRules(r){
+  const {width,height,data}=r.img;
+  let lines=0,inRule=false;
+  for(let y=0;y<height;y++){
+    let ink=0;
+    for(let x=0;x<width;x++)if(data[4*(y*width+x)]===0)ink++;
+    const rule=ink>width*.85;
+    if(rule&&!inRule)lines++;
+    inRule=rule;
+  }
+  return lines;
+}
+for(const brand of ['Pincle','-'])for(const date of ['12/16','-']){
+  const rows=[...nine];rows[0]=brand;rows[5]=date;paste(rows);
+  assert.equal(countRules(sample('',0)),Number(brand!=='-')+Number(date!=='-'));
+}
+const longFlavors=['白色茉莉花','佛手柑','柠檬红茶','黄桃','蜂蜜','黑巧克力','杏仁'];
+const flavorSheet=[...nine];flavorSheet[8]=longFlavors.join(',');
+paste(flavorSheet);
+for(const headings of [true,false]){
+  el.headings.checked=headings;
+  for(let i=0;i<3;i++){
+    const r=sample('',i);
+    assert(!r.overflow&&r.minHeight>=12,r.text);
+    for(const value of longFlavors)assert(r.text.includes(value),r.text);
+    assert.doesNotMatch(r.text,/(^|\|)\s*[·：]|·\s*(\||$)/);
+    assert.equal(r.text.includes('风味：'),headings,r.text);
+  }
+}
+el.headings.checked=true;
+env.setStock('50x70');
+paste([...nine,'-','-','Hacienda La Esmeralda']);
+assert(sample('',0).text.includes('Hacienda La Esmeralda'));
+env.setStock('40x30');
+el.lpSwitch.onclick();paste(flavorSheet);
+for(const style of [0,2]){
+  const r=sample('',style);
+  for(const value of longFlavors)assert(r.text.includes(value),r.text);
+  assert(!r.overflow&&r.minHeight>=8,r.text);
+}
+el.b1Switch.onclick();
+console.log('PASS matching title font, conditional rules, punctuation and whole flavor wrapping');
 el.headings.checked=true;
 const longRemark='混装，手冲温度 92 度';
 paste([...nine,'250g',longRemark]);

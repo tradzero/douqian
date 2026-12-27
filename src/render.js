@@ -39,6 +39,19 @@ function logoBitmap(bitmap) {
 // 保留完整的字符和标点。用字形宽度选择均衡的断点，优先空格、词界和英文大小写交界。
 const clusters=typeof Intl.Segmenter==="function"?new Intl.Segmenter("zh",{granularity:"grapheme"}):null;
 const words=typeof Intl.Segmenter==="function"?new Intl.Segmenter("zh",{granularity:"word"}):null;
+// 按风味词条试排两行。换行本身是分隔，行内保留间隔号。
+function wrapFlavors(g,text){
+  const notes=text.split(/\s*·\s*/u);
+  if(notes.length<2||text.length>512)return [text];
+  const separator=text.includes(" · ")?" · ":"·";
+  let best=Infinity,lines=[text];
+  for(let i=1;i<notes.length;i++){
+    const a=notes.slice(0,i).join(separator),b=notes.slice(i).join(separator);
+    const width=Math.max(g.measureText(a).width,g.measureText(b).width);
+    if(width<best){best=width;lines=[a,b]}
+  }
+  return lines;
+}
 function breakText(g,text,count) {
   if(text.length>384)return [text];
   const chars=clusters?Array.from(clusters.segment(text),s=>s.segment):Array.from(text);
@@ -74,8 +87,8 @@ function breakText(g,text,count) {
     const camel=/[a-z][A-Z]/.test(around);
     const han=chinese.test(a)||chinese.test(b);
     let penalty=clean?0:camel?1:bounds.has(offset)?2:han?32:115;
-    if(/[，、。·/）):：-]/u.test(b)||/[（(]/u.test(a))penalty+=100;
-    if(/^(?:浸渍|厌氧|日晒|水洗|干燥|红酒|氮气|氧化|化碳|咖啡|烘焙|精品)$/.test(around))penalty+=65;
+    if(/[，、。·/）):：-]/u.test(b)||/[（(：]/u.test(a))forbidden.add(i);
+    if(/^(?:浸渍|厌氧|日晒|水洗|干燥|红酒|氮气|氧化|化碳|咖啡|烘焙|精品|庄园|农场)$/.test(around))penalty+=65;
     if(b==="浸"&&chars[i+1]==="渍")penalty+=35;
     if(i)cost.push(forbidden.has(i)?Infinity:preferred.has(i)?-35:penalty);
     widths.push(widths[i]+g.measureText(b).width);
@@ -211,6 +224,15 @@ function paint(canvas, item, layout) {
   }
   const iconRoom=symbol ? symbol+((brand||logo)?Math.max(7,Math.round(w*.023)):Math.round(symbol*.23)) : 0;
   function rows(values,x,width,labels) {
+    if(item.notes&&values.at(-1)===item.notes&&smallest([item.notes],width)<12){
+      const compact=item.notes.replace(/\s*·\s*/g,"·");
+      type(14,600);
+      const pair=wrapFlavors(g,compact);
+      const split=values.length<4&&pair.length===2&&smallest([compact],width)<12&&
+        smallest(pair,width,12,600,14)>smallest([compact],width);
+      values=[...values.slice(0,-1),...(split?pair:[compact])];
+      if(cap)labels=[...labels.slice(0,-1),"风味："+(split?pair[0]:compact)];
+    }
     const n=values.length;
     if(!n)return;
     if(n===4){stack(values.map((v,i)=>labelled(v,labels[i],width,12,14)),x,5,width,54,600,14);return}
