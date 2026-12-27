@@ -115,7 +115,8 @@ function paintCard(canvas,item,style,detailed){
     }
     for(const {label,value} of cells){
       const margin=runs.length?space:0;
-      if(label)add(label,Math.min(size,Math.max(19,Math.round(size*ratio))),weight===800?600:500,margin);
+      // 安卓中文字体的「重量」在 19 px 时实际只有 16 点高，短抬头尽量留足 20 px。
+      if(label)add(label,Math.min(size,Math.max(20,Math.round(size*ratio))),weight===800?600:500,margin);
       add(value,size,weight,label?Math.round(size*.32):margin);
     }
     return {runs,total,height:Math.max(...runs.map(r=>r.th))};
@@ -171,6 +172,8 @@ function paintCard(canvas,item,style,detailed){
   add("title",reverse?81:77,148);
   if(notes){
     const flavor=[cell("风味",notes)];
+    // 风味较多时先将全角空格收为半角宽，再决定是否缩字或换行。
+    if(!fits(flavor,detailSize))flavor[0].value=notes.replaceAll("　","\u2002");
     add("notes",fits(flavor,25)?50:74,fits(flavor,34)?98:135,flavor);
   }
   const {variety,altitude,remark,weight}=item.details;
