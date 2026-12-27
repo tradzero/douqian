@@ -306,3 +306,75 @@ el.countryPick.onclick();el.customChoice.value='中国';el.customChoice.oninput(
 assert.equal(el.tagNotice.dataset.error,'true');assert.equal(el.countryTags.children.length,0);
 el.pickerDone.onclick();assert.equal(el.country.value,'中国');
 console.log('PASS tag storage scope, multiple choices and storage failure');
+
+// 只模拟剪贴板，导入前不应读取设备、改动编辑内容或保存豆卡。
+async function photoImport(){
+  const draft=el.bean.value;
+  const sheet=['品牌：Pincle','豆名：晨雾','国家：哥伦比亚','处理方式：水洗','烘焙程度：浅烘','烘焙日期：2024-02-29',
+    '品种：波旁 / 铁皮卡','海拔：1600-1800','风味：桃子，红茶，蜂蜜','重量：250 克','备注：-','庄园：山谷庄园'];
+  const named=sheet.join('\n');
+  const reply=['```text',...sheet,'```'].join('\r\n');
+  const table=['| 字段 | 内容 |','| :--- | ---: |',...sheet.map(s=>'| '+s.replace('：',' | ')+' |')].join('\n');
+  const bullets=sheet.map(s=>'- **'+s.replace('：','**：**')+'**').join('\n');
+  const expected=env.parseBeanSheet(named).fields;
+  for(const text of [table,bullets,reply,'以下是豆单：\n'+reply+'\n请核对日期。']){
+    assert.deepEqual(env.parseBeanSheet(text,true).fields,expected);
+    assert.deepEqual(env.parseBeanSheet(text).fields,expected);
+  }
+  assert.equal(env.parseBeanSheet('**豆名：** 晨雾\n**国家：哥伦比亚**\n`重量`:`20g`',true).fields.weight,'20g');
+  assert(env.parseBeanSheet('豆名：另一款\n'+reply,true).error);
+  assert(env.parseBeanSheet(reply+'\n'+reply,true).error);
+  assert(env.parseBeanSheet('豆名：-\n国家：未标注',true).error);
+  let reads=0,clip='';
+  env.navigator.clipboard={writeText:async text=>{clip=text},readText:async()=>{reads++;return clip}};
+  el.toolsOpen.onclick();
+  await el.copyPrompt.onclick();
+  assert.equal(reads,0);
+  assert.equal(clip,el.photoPrompt.value);
+  assert.deepEqual(clip.split('\n').slice(-12),sheet.map(line=>line.split('：')[0]+'：-'));
+  assert(!clip.includes(draft));
+  await el.pasteReply.onclick();
+  assert.match(el.replyNotice.textContent,/还是提示词/);assert(el.toolsDialog.open);
+  clip='与咖啡无关的文字';
+  await el.pasteReply.onclick();assert(el.toolsDialog.open&&!el.pasteDialog.open);
+  clip=table.replace('晨雾','未标注');
+  await el.pasteReply.onclick();
+  assert(!el.replyNameRow.hidden&&el.pasteApply.disabled&&!el.pasteFields.hidden);
+  el.replyName.value='自行命名';el.replyName.oninput();
+  assert(!el.pasteApply.disabled&&!el.pasteSample.hidden);
+  assert.equal(env.updatePaste().bean,'自行命名');assert.equal(env.updatePaste().estate,'山谷庄园');
+  el.pasteCancel.onclick();el.toolsOpen.onclick();
+  clip=reply;
+  await el.pasteReply.onclick();
+  assert(!el.toolsDialog.open&&el.pasteDialog.open&&el.pasteSource.hidden);
+  assert(!el.pasteApply.disabled);assert.equal(el.bean.value,draft);
+  assert.equal(el.replyName.value,'');assert(el.replyNameRow.hidden);
+  el.pasteEdit.onclick();assert(!el.pasteSource.hidden);
+  for(const wrong of [named.replace('晨雾','-'),named.replace('02-29','02-30'),named.replace('品牌：',''),
+      named+'\n'+named,'庄园：山谷庄园',named.replace('250 克','约一包')]){
+    el.pasteText.value=wrong;el.pasteText.oninput();assert(el.pasteApply.disabled,wrong);
+    el.pasteApply.onclick();assert.equal(el.bean.value,draft);
+  }
+  el.pasteCancel.onclick();
+  let finish;
+  env.navigator.clipboard.readText=()=>new Promise(r=>finish=r);
+  el.toolsOpen.onclick();const late=el.pasteReply.onclick();
+  el.toolsClose.onclick();el.toolsOpen.onclick();
+  finish(reply);await late;
+  assert(el.toolsDialog.open&&!el.pasteDialog.open&&!el.pasteReply.disabled);
+  delete env.navigator.clipboard;
+  let selected=false;
+  el.photoPrompt.select=()=>{selected=true};
+  await el.copyPrompt.onclick();assert(selected&&el.promptHelp.open);
+  await el.pasteReply.onclick();assert(el.pasteDialog.open&&!el.pasteSource.hidden);
+  el.pasteText.value=reply;el.pasteText.oninput();el.pasteApply.onclick();
+  assert.equal(el.bean.value,'晨雾');assert.equal(el.estate.value,'山谷庄园');
+  assert.equal(el.notes.value,'桃子 · 红茶 · 蜂蜜');assert.equal(el.altitude.value,'1600–1800');
+  assert.equal(el.weight.value,'250g');assert.equal(el.origin.value,'');
+  assert.equal(el.variety.value,'波旁/铁皮卡');assert.equal(el.calendar.value,'2024-02-29');
+  assert.equal(el.pasteProof.toDataURL(),el.preview.toDataURL());
+  paste(nine);
+  assert.equal(el.bean.value,'卡马文迪');assert(!el.pasteHint.hidden);
+  console.log('PASS photo prompt, clipboard fallback, stale read, validation, preview and original import');
+}
+photoImport().catch(error=>{console.error(error);process.exitCode=1});

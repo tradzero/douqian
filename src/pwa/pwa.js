@@ -6,7 +6,7 @@
   const group=document.createElement("div");
   group.className="installRow";
   group.innerHTML='<span id="offline" role="status">准备离线文件…</span><button class="quiet" type="button" id="install" aria-haspopup="dialog">安装豆签</button>';
-  main.insertBefore(group,$("inspect"));
+  main.insertBefore(group,$("toolsOpen").parentElement);
   const panel=document.createElement("dialog");
   panel.setAttribute("aria-labelledby","installTitle");
   panel.innerHTML='<div class="between"><h2 id="installTitle">安装豆签</h2><button class="quiet" id="closeInstall" aria-label="关闭"><svg><use href="#i-x"/></svg></button></div>'+

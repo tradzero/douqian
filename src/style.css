@@ -37,10 +37,14 @@ h1{font-size:25px;color:var(--green);letter-spacing:.04em;font-weight:750}
 .editor .between{margin-bottom:19px}
 #newCard{margin-right:-6px;color:var(--green);font-weight:600}
 .editTools{display:flex;align-items:center;gap:7px}
-#pasteOpen,#useExample{color:var(--green);background:#ebf2eb;font-weight:600;padding:6px 10px}
-#pasteOpen:hover,#useExample:hover{background:#dbe9dd}
+#pasteOpen,#useExample,#pasteEdit{color:var(--green);background:#ebf2eb;font-weight:600;padding:6px 10px}
+#pasteOpen:hover,#useExample:hover,#pasteEdit:hover{background:#dbe9dd}
 #dateStyle{display:block;font:inherit;font-weight:550;font-size:14px;color:var(--green);border:0;background:transparent;cursor:pointer;line-height:21px;height:21px;margin-left:-3px;max-width:100%}
 #pasteDialog{width:720px;max-width:94vw;max-height:92dvh}
+#pasteDialog[data-photo=true]:has(.importGrid>[hidden]){width:490px}
+#pasteDialog[data-photo=true] .importGrid:has(>[hidden])>div{grid-column:1/-1}
+#pasteCount{font-weight:400;color:var(--muted)}
+#replyNameRow{display:block;margin:10px 0;color:var(--green)}
 .importGrid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:15px}
 .importGrid>div{min-width:0}
 .importGrid .between{height:32px;margin-bottom:7px;font-size:14px}
@@ -57,6 +61,12 @@ h1{font-size:25px;color:var(--green);letter-spacing:.04em;font-weight:750}
 #pasteProof{image-rendering:pixelated;box-shadow:0 3px 9px #12342018}
 #pasteDialog .buttons{justify-content:flex-end;margin-top:16px}
 #pasteDialog .buttons button{flex:0 1 138px}
+@media(min-width:661px){
+ #pasteDialog[open][data-photo=true]:has(#pasteSource[hidden]){width:790px;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);column-gap:20px}
+ #pasteDialog>.between,#pasteNotice,#pasteDialog .buttons{grid-column:1/-1}
+ #pasteDialog[data-photo=true]:has(#pasteSource[hidden]) .pasteSample{grid-area:2/2;min-width:0;margin-top:15px}
+ #pasteDialog:has(#pasteSource[hidden]):has(#pasteSample[hidden]) #pasteNotice{grid-area:2/2;background:#f6f4e9;padding:20px;border-radius:12px;display:grid;place-items:center;text-align:center}
+}
 @media(max-width:660px){
  .importGrid{grid-template-columns:1fr;gap:12px}
  #pasteText{min-height:130px;height:150px}
@@ -378,7 +388,10 @@ dialog{max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contai
 .models{display:flex;justify-content:space-between;align-items:center;margin:20px 0 0;gap:6px}
 .models .segments{background:#e3e8df;padding:4px}
 .models .segments button{font-size:14px;padding:8px 17px}
-#inspect{color:var(--green);font-weight:600;font-size:14px}
+.modelTools{display:flex;gap:8px}
+.modelTools .quiet{color:var(--green);font-weight:600;font-size:14px;min-height:40px}
+#toolsOpen{padding-inline:11px;background:#e3ece3}
+#toolsOpen:hover{background:#d7e6d9}
 .models~.workspace,.notice:not([hidden])~.workspace{margin-top:14px}
 #bootNote:not([hidden])~.models{display:none}
 #mediaName{font-weight:500}
@@ -417,18 +430,45 @@ dialog{max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contai
  .models{margin-top:10px}
  .models .segments button{font-size:13px;padding:6px 12px;min-height:37px}
  .models~.workspace{margin-top:10px}
- #inspect{min-height:40px;font-size:13px}
+ .modelTools .quiet{font-size:13px}
  #layouts.cardLayouts canvas{max-height:45px}
  #stock{font-size:16px}
  .mat:has(.cardScale){position:relative;top:auto}
  .mat:has(.cardScale) .center{padding-top:10px}
 }
-@media(max-width:360px){
- .models .segments button{font-size:12px;padding:6px 8px}
- #inspect{padding:4px}
+@media(max-width:435px){
+ .modelTools{gap:4px}
+ #toolsOpen{padding-inline:8px}
  #inspect svg{display:none}
+ .models .segments button{padding-inline:9px}
+}
+@media(max-width:370px){
+ .models .segments button{font-size:12px;padding:6px 6px}
+ #inspect{padding:4px}
+ #toolsOpen svg{display:none}
+}
+@media(max-width:340px){
+ .models .segments button{padding-inline:4px}
+ .modelTools{gap:1px}
 }
 
+/* 拍照导入 */
+#toolsDialog{width:470px}
+.photoStep{margin-top:18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.photoStep h3{display:flex;align-items:center;gap:9px;font-size:16px;margin:0}
+.photoStep h3 span{display:grid;place-items:center;font-size:14px;color:var(--green);background:#e4eee5;height:26px;width:26px;border-radius:50%}
+.photoStep p{color:#485b51;line-height:1.6;margin-top:8px}
+.photoStep .buttons{margin-top:14px;gap:9px}
+.photoStep .buttons>*{padding-inline:6px;gap:5px}
+.photoStep svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#promptHelp summary{color:var(--green);font-size:13px;cursor:pointer;padding:12px 0 8px;margin-bottom:-8px;width:fit-content}
+#photoPrompt{display:block;width:100%;font-family:inherit;font-size:14px;line-height:1.65;padding:12px;resize:vertical;color:var(--ink);background:#f3f6f0;border:1px solid #d6ddd4;border-radius:10px;margin-top:9px}
+#replyNotice{color:#953d19;font-size:13px}
+@media(max-width:370px){
+ #toolsDialog{padding:16px}
+ .photoStep .buttons a svg,.photoStep .buttons button svg{display:none}
+ .photoStep{margin-top:13px;padding-bottom:13px}
+}
 
 /* 豆卡库 */
 .previewBar,.previewTitle,.cardTools{display:flex;align-items:center;gap:10px}

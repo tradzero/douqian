@@ -80,7 +80,7 @@ function sync(){
   $("lpSwitch").setAttribute("aria-pressed",String(!isB1()));
   $("b1Switch").setAttribute("aria-pressed",String(isB1()));
   $("fields").disabled=locked;
-  $("pasteOpen").disabled=locked||loadingLogo;
+  $("pasteOpen").disabled=$("toolsOpen").disabled=locked||loadingLogo||!!pendingJob;
   for(const el of [$("length"),$("headings"),...layouts])el.disabled=locked;
   $("minus").disabled=locked||+$("length").value<=30;
   $("plus").disabled=locked||+$("length").value>=100;
