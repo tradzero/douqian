@@ -67,6 +67,8 @@ for(const [s,want] of [
   ['>1500','>1500 m'],['> 1,500m','>1500 m'],['＞１５００ 米','>1500 m'],['>= 1,500 M','>=1500 m'],
   ['约 1700米','约1700 m'],['1500+','1500+ m'],['≥1500 masl','≥1500 m'],['<1400 m','<1400 m'],
   ['海拔：1650M','1650 m'],['海拔 1600m 至 1800米','1600–1800 m'],['1600-1800','1600–1800 m'],
+  ['1000/1300','1000/1300 m'],['1000 米 ／ 1300M','1000/1300 m'],['1,000/1,300 m','1000/1300 m'],
+  ['1000/1200/1300','1000/1200/1300 m'],['1000/',''],['1000//1300',''],
   ['?','?'],['未知','未知'],['不详','不详'],['1800mm',''],['>',''],['deep roast','']
 ])assert.equal(env.formatAltitude(s),want,s);
 for(const text of ['?','？','未知','不详','unknown','烘焙日期：未知','2024-02-29','-']){
@@ -86,7 +88,7 @@ el.calendar.value='2026-12-25';el.calendar.oninput();assert.equal(env.dateText(e
 el.withYear.checked=true;el.withYear.oninput();assert.equal(env.dateText(env.readItem()),'烘焙于 2026-12-25');
 el.clearDate.onclick();assert.equal(env.dateText(env.readItem()),'');assert(!el.unknownDate.checked&&el.withYear.disabled);
 paste(source);
-for(const mode of ['supvan','50x30','50x70']){
+for(const mode of ['supvan','40x30','50x30','50x70']){
   if(mode==='supvan')el.lpSwitch.onclick();else{el.b1Switch.onclick();el.stock.value=mode}
   for(const headings of [true,false]){
     el.headings.checked=headings;
@@ -104,6 +106,21 @@ for(const mode of ['supvan','50x30','50x70']){
   }
 }
 console.log('PASS layout, unit, date, import and heading tests');
+const presets=[...html.matchAll(/<option value="(\d+x\d+)"/g)].map(m=>m[1]);
+assert.equal(new Set(presets).size,17);
+for(const size of [...presets,'20x8','37x33','50x350'])assert(env.stockSize(size),size);
+for(const size of ['19x30','51x30','40x7','40x351','40.1x30','40x30x2','40x030','',null])assert.equal(env.stockSize(size),null);
+env.setStock('40x30');el.stock.onchange();
+const slashRows=[...source];slashRows[7]='1000/1300';
+paste(slashRows);
+assert.equal(el.altitude.value,'1000/1300');
+assert.equal(el.preview.width,472);assert.equal(el.preview.height,354);
+assert.equal(vm.runInContext('captureDesign().settings.stock',env),'40x30');
+for(const headings of [true,false]){
+  el.headings.checked=headings;
+  for(let i=0;i<3;i++)assert(sample('',i).text.includes('1000/1300 m'));
+}
+console.log('PASS B1 presets, size limits, slash altitude and 40x30 preview');
 env.location={protocol:'file:',pathname:'/local/bean.html'};
 const store=new Map();
 env.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};

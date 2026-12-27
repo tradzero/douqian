@@ -56,11 +56,16 @@ class B1Printer extends Printer{
           this.log("RX  "+hex(b));
           if(cmd===0xdb||cmd===0)throw Error("精臣打印机报错 0x"+hex([cmd])+" · "+hex(data));
           if(cmd===0xb3){
-            if(![4,8,10].includes(data.length)||data[2]>100||data[3]>100)throw Error("精臣页状态格式异常");
-            if(data.length===10&&data[6])throw Error("精臣状态异常 "+data[6]);
+            // 0x1001 / 3.2 实测 B3 0B。只解释前四字节，未知扩展位变化时保守停止。
             this.lastStatus=hex(data);
+            if(![4,8,10,11].includes(data.length)||data[2]>100||data[3]>100)
+              throw Error("精臣页状态格式异常（0xB3 · "+data.length+" 字节）");
+            if(data.length===10&&data[6])throw Error("精臣状态异常 "+data[6]);
+            if(data.length===11&&data.slice(6).some(Boolean))
+              throw Error("精臣 0xB3 扩展状态未识别 · "+hex(data.slice(6)));
+            // 启动后的查询可以晚于 0x13 返回。只记录该状态，不能代替 0x14 确认纸张。
+            if(this.pending?.expect!==0xb3)continue;
           }
-          if(cmd===0xb3&&this.pending?.expect!==0xb3)continue;
           if(this.pending?.expect!==cmd||this.pending.done)throw Error("精臣意外应答 0x"+hex([cmd]));
           this.pending.done=true;
           this.pending.resolve(data);
@@ -147,7 +152,9 @@ class B1Printer extends Printer{
     this.assertLive();
     startSheet(job);
     await this.accepted(1,[n>>8,n&255,0,0,0,0,0,1,0],2);
-    await this.write(niimFrame(0xa3,[1]));await sleep(35);
+    const query=niimFrame(0xa3,[1]);
+    this.log("TX  "+hex(query)+" · 启动后查询页状态");
+    await this.write(query);await sleep(35);
     const {w,h}=job.paper;
     await this.accepted(0x13,[h>>8,h&255,w>>8,w&255,n>>8,n&255,0,0,0,0,0,0,0],0x14);
     for(const [i,row] of job.rows.entries()){

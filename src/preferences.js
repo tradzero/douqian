@@ -15,7 +15,7 @@
     const saved=readPrefs();
     if(!originalDesign){
       for(const key of ["supvan","b1pro"])if([0,1,2].includes(saved.styles?.[key]))profiles[key]=saved.styles[key];
-      if(["50x30","50x70"].includes(saved.stock))$("stock").value=preferredStock=saved.stock;
+      if(stockSize(saved.stock))setStock(preferredStock=saved.stock);
       if(Number.isInteger(saved.mm)&&saved.mm>=30&&saved.mm<=100)$("length").value=saved.mm;
       $("frame").checked=saved.frame!==false;
       $("headings").checked=saved.headings!==false;

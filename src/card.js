@@ -1,12 +1,32 @@
-// 精臣按整张纸的尺寸独立排版。50 mm 纸卷的有效打印宽度封顶 576 点。
+// 宽沿打印头，高沿走纸方向。尺寸字符串同时用于偏好、豆卡和导出的设计。
+const DEFAULT_STOCK="40x30";
+function stockSize(value){
+  if(typeof value!=="string"||!/^\d{2}x[1-9]\d{0,2}$/.test(value))return null;
+  const [mm,tall]=value.split("x").map(Number);
+  if(mm<20||mm>50||tall<8||tall>350)return null;
+  return {mm,tall,w:Math.min(576,Math.round(mm*300/25.4)),h:Math.round(tall*300/25.4),name:mm+" × "+tall+" mm"};
+}
+function setStock(value){
+  const paper=stockSize(value);
+  if(!paper)throw Error("标签纸尺寸异常");
+  const select=$("stock");
+  select.value=value;
+  if(select.value!==value){
+    const extra=$("otherStock");
+    extra.textContent=paper.name;
+    extra.value=value;
+    extra.hidden=false;
+    select.value=value;
+  }
+}
 function paperSize(){
   if(!isB1()){
     const mm=+$("length").value;
     return {mm,tall:12,w:mm*8,h:64,name:mm+" × 12 mm"};
   }
-  const [mm,tall]=($("stock").value||"50x30").split("x").map(Number);
-  if(!Number.isInteger(mm)||!Number.isInteger(tall)||mm<20||mm>50||tall<8||tall>100)throw Error("标签纸尺寸异常");
-  return {mm,tall,w:Math.min(576,Math.round(mm*300/25.4)),h:Math.round(tall*300/25.4),name:mm+" × "+tall+" mm"};
+  const paper=stockSize($("stock").value);
+  if(!paper)throw Error("标签纸尺寸异常");
+  return paper;
 }
 function labelPaint(canvas,item,style){
   if(!isB1())return paint(canvas,item,style);

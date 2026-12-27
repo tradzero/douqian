@@ -9,7 +9,11 @@ function send(cmd,values){
  const b=[cmd,values.length,...values];return Buffer.from([85,85,...b,b.reduce((a,b)=>a^b,0),170,170]);
 }
 async function run(test){
- const el={},hist=[],handlers={},pageEvents={},size=test.endsWith('tall')?'50x70':'50x30',H=size==='50x30'?354:827;
+ const size=({'40x30':'40x30','custom':'37x33','maximum':'50x350'})[test]||(test.endsWith('tall')?'50x70':'50x30');
+ const [W,H]=({'40x30':[472,354],'37x33':[437,390],'50x30':[576,354],'50x70':[576,827],'50x350':[576,4134]})[size];
+ const el={},hist=[],handlers={},pageEvents={};
+ const status11=Buffer.from('5555B30B000064000C1B0000000000CBAAAA','hex');
+ const delayed=['B3 before 14','40x30','no 14','split B3','batch B3'].includes(test);
  const batch=test.startsWith('batch'),copies=test==='batch 99'?99:batch?3:1;
  let pages=0,clock=0;
  const make=(id)=>{
@@ -45,6 +49,7 @@ async function run(test){
    }else if(c===33||c===35){assert.equal(data[0],c===33?3:1);reply=send(c+16,[1])}
    else if(c===1){assert.deepEqual([...data],[0,copies,0,0,0,0,0,1,0]);reply=send(2,[test==='refused'?0:1])}
    else if(c===0xa3){
+     if(!finished&&delayed)return;
      if(finished){
        if(batch)assert(el.stopBatch.hidden!==false);
        if(pages===1&&test==='batch drop'){gatt.connected=false;handlers.gattserverdisconnected();return}
@@ -55,16 +60,30 @@ async function run(test){
        if(test==='batch slow')clock+=19000;
      }
      reply=send(0xb3,[0,pages,finished?100:0,finished?100:0]);
+     if(finished&&delayed)reply=send(0xb3,[0,pages,100,100,12,27,0,0,0,0,0]);
+     if(test==='B3 invalid progress')reply=send(0xb3,[0,0,101,0,12,27,0,0,0,0,0]);
+     if(test==='B3 unknown length')reply=send(0xb3,[0,0,100,0,0]);
+     if(test==='B3 error')reply=send(0xb3,[0,0,100,0,12,27,1,0,0,0,0]);
+     if(test==='B3 bad checksum'){reply=Buffer.from(status11);reply[15]^=1}
    }
-   else if(c===0x13){assert.equal(data.readUInt16BE(0),H);assert.equal(data.readUInt16BE(2),576);assert.equal(data.readUInt16BE(4),copies);assert.equal(data.length,13);reply=send(test==='printer error'?0xdb:0x14,[1])}
+   else if(c===0x13){
+     assert.equal(data.readUInt16BE(0),H);assert.equal(data.readUInt16BE(2),W);assert.equal(data.readUInt16BE(4),copies);assert.equal(data.length,13);
+     reply=send(test==='printer error'?0xdb:0x14,[1]);
+     // v3.2 实机日志止于 B3。后续 14、图像接收、末页及结束回包均为模拟。
+     if(delayed){
+       if(test==='no 14'){rx(status11);return}
+       if(test==='split B3'){rx(status11.subarray(0,7));reply=Buffer.concat([status11.subarray(7),reply])}
+       else rx(status11);
+     }
+   }
    else if(c===0x84||c===0x85){
     if(test==='disconnect'){gatt.connected=false;handlers.gattserverdisconnected();return}
     assert.equal(data.readUInt16BE(0),got);
-    const solid=c===0x85,line=solid?data.subarray(6):new Uint8Array(72),num=solid?data[5]:data[2];
-    assert.equal(line.length,72);
+    const solid=c===0x85,line=solid?data.subarray(6):new Uint8Array(Math.ceil(W/8)),num=solid?data[5]:data[2];
+    assert.equal(line.length,Math.ceil(W/8));
     const bitstring=[...line].map(x=>x.toString(2).padStart(8,'0')).join('');
     if(solid)assert.equal(data.readUInt16LE(3),bitstring.split('1').length-1);
-    pixels.push(bitstring.repeat(num));got+=num;return;
+    assert(!bitstring.slice(W).includes("1"));pixels.push(bitstring.slice(0,W).repeat(num));got+=num;return;
    }else if(c===0xe3){assert.equal(got,H);finished=true;
      reply=Buffer.concat([send(0xd3,[...[(H-1)>>8,(H-1)&255]]),send(0xe4,[1])]);
    }else if(c===0xf3){assert(finished);assert.equal(pages,copies);reply=send(0xf4,[1])}
@@ -90,7 +109,7 @@ async function run(test){
  env.Date=class extends Date{static now(){return clock}};
  vm.runInNewContext(scripts,env);assert.equal(requests,0);assert.equal(el.preview.width,440);
  require('./sample.cjs')(env,true);
- el.b1Switch.onclick();assert.equal(el.preview.width,576);assert.equal(el.preview.height,H);assert.equal(requests,0);
+ el.b1Switch.onclick();assert.equal(el.preview.width,W);assert.equal(el.preview.height,H);assert.equal(requests,0);
  if(test==='chooser'){
   el.inspect.onclick();assert.equal(requests,0);await el.chooseTest.onclick();assert.equal(requests,1);assert.equal(opens,0);assert.equal(hist.length,0);return;
  }
@@ -119,6 +138,12 @@ async function run(test){
  const result=el.send.onclick();assert(el.lpSwitch.disabled);await el.send.onclick();await result;
  assert.equal(opens,2);assert(!gatt.connected);assert(hist.filter(c=>c===1).length<=1);
  assert.equal(el.copies.value,'1');assert(!el.copies.disabled);
+ if(test==='no 14'||test.startsWith('B3 ')&&!delayed){
+   assert.equal(el.message.dataset.state,'error');assert(!el.reviewNotice.hidden);
+   assert.equal(got,0);assert(!hist.includes(0xe3));
+   if(test==='no 14')assert.match(el.message.textContent,/0x13.*超时/);
+   return;
+ }
  if(test==='hidden before'){
    assert(!hist.includes(1));assert(el.reviewNotice.hidden);assert.match(el.message.textContent,/后台/);return;
  }
@@ -149,11 +174,12 @@ async function run(test){
  }
  assert.equal(el.message.dataset.state,'ok',el.log.textContent);
  assert.equal(hist.at(-1),0xf3);assert.equal(hist.filter(c=>c===1).length,1);
- const d=el.proof.getContext('2d').getImageData(0,0,576,H).data;
+ const d=el.proof.getContext('2d').getImageData(0,0,W,H).data;
  const recovered=pixels.join('');assert.equal(recovered.length,d.length/4);
  for(let i=0;i<recovered.length;i++)assert.equal(+recovered[i],d[i*4]===0?1:0);
 }
-(async()=>{for(const t of ['chooser','B1','bad protocol','bad crc','timeout','open','paper','new firmware','switch','cancel','swap','refused','printer error','disconnect','card','tall','fragmented','batch','batch tall','batch 99','batch slow','batch stall','batch drop','batch excess','batch back',
+(async()=>{for(const t of ['B3 before 14','40x30','split B3','no 14','batch B3','B3 invalid progress','B3 unknown length','B3 error','B3 bad checksum','custom','maximum',
+ 'chooser','B1','bad protocol','bad crc','timeout','open','paper','new firmware','switch','cancel','swap','refused','printer error','disconnect','card','tall','fragmented','batch','batch tall','batch 99','batch slow','batch stall','batch drop','batch excess','batch back',
  'hidden before','unknown start','unknown end','end extra byte','wrong page ack','short rows','no rows report','zero progress']){
  await run(t);console.log('PASS',t)
 }})().catch(e=>{console.error(e);process.exitCode=1})

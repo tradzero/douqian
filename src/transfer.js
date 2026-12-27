@@ -1,7 +1,7 @@
 // 保存后的文件只包含一份编辑器。反复另存时替换同一组字段，不嵌套以前的网页。
 function restoreDesign(saved,readyLogo=null){
   profile=saved.profile==="b1pro"?"b1pro":"supvan";
-  $("stock").value=saved.stock||"50x30";
+  setStock(saved.stock||"50x30");
   if(supported)message(isB1()?"请核对间隙纸尺寸，再连接精臣 B1 Pro。":"请装好 12 mm 标签带，再选择 LP0034B。");
   layout=saved.layout;
   $("frame").checked=saved.frame!==false;
@@ -55,7 +55,7 @@ function exportDesign(){
   field("staticLabel").removeAttribute("src");
   field("staticLabel").hidden=!!issue;
   if(!issue)field("staticLabel").src=$("preview").toDataURL("image/png");
-  page.querySelector("title").textContent=(item.bean||"未命名草稿")+" · 豆签 v1.17 β";
+  page.querySelector("title").textContent=(item.bean||"未命名草稿")+" · 豆签 v"+APP_VERSION+" β";
   field("reset").hidden=false;
   field("transferHint").hidden=true;
   return "<!doctype html>\n"+page.outerHTML;

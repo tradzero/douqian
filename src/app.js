@@ -15,7 +15,8 @@ const inWechat=/MicroMessenger/i.test(navigator.userAgent);
 const unavailable=inWechat?"微信当前未提供网页蓝牙。请保存 HTML，再从文件管理器尝试用安卓 Chrome 打开。":
   !window.isSecureContext?"当前打开方式不支持安全连接，无法使用网页蓝牙。请改用 HTTPS 页面或在 Mac 的 Chrome 中打开本文件。":
   "当前浏览器未提供网页蓝牙。可尝试用安卓或 Mac 的 Chrome 打开这个 HTML。";
-let profile="supvan",preferredStock="50x30";
+let profile="supvan",preferredStock=DEFAULT_STOCK;
+if(!$("stock").value)setStock(DEFAULT_STOCK);
 const profiles={supvan:0,b1pro:0};
 $("frame").checked=true;
 $("headings").checked=true;
@@ -75,7 +76,7 @@ function sync(){
   $("copiesMinus").disabled=$("copies").disabled||n<=1;
   $("copiesPlus").disabled=$("copies").disabled||!n||n>=99;
   $("copyHint").textContent=n?"1–99 张 · 仅本次":"请输入 1–99 的整数";
-  for(const id of ["lpSwitch","b1Switch","stock","inspect"])$(id).disabled=locked||!!pendingJob;
+  for(const id of ["lpSwitch","b1Switch","stock","stockEdit","inspect"])$(id).disabled=locked||!!pendingJob;
   $("lpSwitch").setAttribute("aria-pressed",String(!isB1()));
   $("b1Switch").setAttribute("aria-pressed",String(isB1()));
   $("fields").disabled=locked;
@@ -121,6 +122,9 @@ function formatAltitude(value){
     if(prefix&&suffix)return "";
     return prefix+number+(suffix==="+"?"+ m":" m"+suffix);
   }
+  // 斜杠可能代表多个海拔，保留原意，与区间分开处理。
+  const levels=height.split(/[/\\]/).map(part=>part.trim().replace(/\s*(?:m(?:asl)?|米)$/i,""));
+  if(levels.length>1&&levels.every(n=>/^\d{1,5}$/.test(n)))return levels.join("/")+" m";
   const range=height.match(/^(\d{1,5})\s*(?:[mM米]?\s*[-~～–—至]\s*(\d{1,5})\s*)?(?:m(?:asl)?|米)?$/i);
   return range?range[1]+(range[2]?"–"+range[2]:"")+" m":"";
 }
@@ -306,6 +310,32 @@ $("stock").onchange=()=>{
   message("纸型已改为 "+paperSize().name+"，份数已恢复为 1 张。请核对实际纸卷。","ok");
 };
 $("stockDefault").onclick=()=>$("stock").dispatchEvent(new Event("change",{bubbles:true}));
+function previewStock(){
+  const value=$("stockWidth").value.trim()+"x"+$("stockHeight").value.trim();
+  const paper=stockSize(value);
+  $("stockApply").disabled=!paper;
+  $("stockInfo").textContent=paper?paper.name+" · "+paper.w+" × "+paper.h+" 点":
+    "请输入整数，宽 20–50 mm，高 8–350 mm。";
+  return paper?value:null;
+}
+$("stockEdit").onclick=()=>{
+  if(!isB1()||locked||pendingJob)return;
+  const {mm,tall}=paperSize();
+  $("stockWidth").value=mm;
+  $("stockHeight").value=tall;
+  previewStock();
+  $("stockDialog").showModal();
+};
+$("stockForm").oninput=previewStock;
+$("stockCancel").onclick=()=>$("stockDialog").close();
+$("stockForm").onsubmit=e=>{
+  e.preventDefault();
+  const value=previewStock();
+  if(!value||locked||pendingJob||!isB1())return;
+  setStock(value);
+  $("stockDialog").close();
+  $("stock").dispatchEvent(new Event("change",{bubbles:true}));
+};
 $("length").oninput=changePaper;
 $("headings").oninput=render;
 layouts.forEach((b,i)=>b.onclick=()=>{layout=i;render()});
@@ -463,7 +493,7 @@ async function connect(byName=false){
   message(isB1()?"请选择自己的 B1 Pro，连接后将核对型号。":"请在蓝牙列表选择自己的 LP0034B 设备。");
   let picked=false;
   try{
-    log("本地版 1.17 · 搜索 "+(isB1()?"B1 Pro":"LP0034B"+(byName?"（仅名称）":" + FEE7")));
+    log("本地版 "+APP_VERSION+" · 搜索 "+(isB1()?"B1 Pro":"LP0034B"+(byName?"（仅名称）":" + FEE7")));
     const d=await navigator.bluetooth.requestDevice(chooseOptions(byName));
     picked=true;
     if(!matchesDevice(d))throw Error("所选设备与 "+printerName()+" 不匹配");

@@ -149,7 +149,7 @@ pasteDialog.onkeydown=e=>{
   if((e.metaKey||e.ctrlKey)&&e.key==="Enter"){e.preventDefault();applyPaste()}
 };
 window.addEventListener("paste",e=>{
-  if($("reviewDialog").open||$("zoomDialog").open||$("paperDialog").open)return;
+  if($("reviewDialog").open||$("zoomDialog").open||$("paperDialog").open||$("stockDialog").open)return;
   if($("cardDrawer").open||$("cardEditor").open||$("cardAsk").open)return;
   if(locked||loadingLogo||pendingJob||pasteDialog.open||$("help").open||$("png").open||$("confirmPrint").open||$("flavors").open||$("picker").open||$("portable").open||$("diagnostics").open)return;
   const text=e.clipboardData?.getData("text/plain")||"";

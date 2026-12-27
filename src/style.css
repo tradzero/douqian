@@ -352,9 +352,17 @@ dialog{max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contai
 #env span{color:var(--muted)}
 #env b{text-align:right;font-weight:600}
 #testResult{color:var(--green);font-weight:600}
-.stock{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 14px}
+.stock{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 10px}
 .stock small{grid-column:1/-1}
-#stock{padding:9px 10px;border:1px solid #cdd7cf;border-radius:9px;font:inherit;background:white;color:var(--green);font-weight:600}
+#stock{width:100%;min-width:0;padding:9px 6px;border:1px solid #cdd7cf;border-radius:9px;font:inherit;background:white;color:var(--green);font-weight:600}
+#stockEdit{padding:0 10px;min-height:42px;font-size:14px}
+#stockDialog{width:390px}
+.stockInputs{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:12px;margin-top:16px}
+.stockInputs span{line-height:43px;color:var(--muted)}
+.stockInputs input[type=text]{font-size:17px}
+#stockInfo{color:var(--green);font-weight:600;margin-bottom:6px}
+#stockForm:has(#stockApply:disabled) #stockInfo{color:#993e2c}
+#measure{white-space:nowrap}
 .cardScale .tape{border-radius:6px;overflow:hidden}
 .cardScale .tape:after,.cardScale .tape:before{display:none}
 #layouts.cardLayouts canvas{max-height:62px;max-width:92%;object-fit:contain}

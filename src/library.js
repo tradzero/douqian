@@ -254,7 +254,7 @@ async function loadCard(ref){
     const {values:v,settings:s}=card;
     if(!v||!s||![...fieldKeys,"brandName","length"].every(k=>typeof v[k]==="string")||
        !["supvan","b1pro"].includes(s.profile)||!markModes.includes(s.mode)||![0,1,2].includes(s.layout)||
-       !["50x30","50x70"].includes(s.stock)||!Number.isInteger(+v.length)||+v.length<30||+v.length>100)
+       !stockSize(s.stock)||!Number.isInteger(+v.length)||+v.length<30||+v.length>100)
       throw Error("无法读取这张豆卡，当前内容已保留。");
     let imageData=null;
     if(s.logo){
@@ -279,7 +279,7 @@ async function loadCard(ref){
     refreshWidgets();
     restoreDesign(s.profile==="b1pro"?s:{...s,stock:current},imageData);
     selectCard(card);
-    if(s.profile==="b1pro"&&paper!==s.stock){$("stock").value=paper;render()}
+    if(s.profile==="b1pro"&&paper!==s.stock){setStock(paper);render()}
     drawer.close();
     message("已载入"+(card.draft?"草稿":"豆卡")+" · "+paperSize().name+" · 1 张"+(isB1()?"，请核对纸卷。":"。"),"ok");
     if(!$("paperStatus").hidden)$("feedback").hidden=true;
