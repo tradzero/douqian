@@ -5,6 +5,19 @@ const B1_SERVICE="e7810a71-73ae-499d-8c15-faa9aef0c3f2";
 const B1_CHAR="bef8d6c9-9c21-4c9e-b632-bd58c1009f9f";
 const b1Candidate=d=>!!(d?.gatt&&d.name?.trim().startsWith("B1"));
 const readBE=(data,i=0)=>(data[i]<<8)|data[i+1];
+// 0x1B：跳过标签 UID 和序列号，只提取商品码、计数和类型。限额不是容量。
+function decodeRoll(data){
+  if(data.length<15)return null;
+  const codeEnd=9+data[8];
+  if(codeEnd>=data.length)return null;
+  const p=codeEnd+1+data[codeEnd],tail=data.length-p;
+  if(![5,7,15].includes(tail))return null;
+  const raw=String.fromCharCode(...data.slice(9,codeEnd));
+  const code=/^[0-9A-Za-z_.-]{1,32}$/.test(raw)?raw:"";
+  const used=readBE(data,p+2),capacity=tail>=7?readBE(data,p+5):0;
+  const valid=capacity>0&&capacity!==65535&&used!==65535;
+  return {code,type:data[p+4],capacity:valid?capacity:null,remaining:valid?Math.max(0,capacity-used):null};
+}
 function niimFrame(cmd,payload){
   if(payload.length>255)throw Error("精臣数据过长");
   const b=Uint8Array.of(85,85,cmd,payload.length,...payload,0,170,170);
@@ -53,7 +66,11 @@ class B1Printer extends Printer{
           if(cmd===0xd3&&[2,3].includes(data.length)){
             this.highRow=Math.max(this.highRow,readBE(data));continue;
           }
-          this.log("RX  "+hex(b));
+          if(cmd===0x1b){
+            this.log("RX  0x1B · 纸卷信息 "+data.length+" 字节");
+            // 可选读取超时后，迟到的 RFID 回包不能冒充其他命令的确认。
+            if(this.pending?.expect!==cmd)continue;
+          }else this.log("RX  "+hex(b));
           if(cmd===0xdb||cmd===0)throw Error("精臣打印机报错 0x"+hex([cmd])+" · "+hex(data));
           if(cmd===0xb3){
             // 0x1001 / 3.2 实测 B3 0B。只解释前四字节，未知扩展位变化时保守停止。
@@ -131,7 +148,24 @@ class B1Printer extends Printer{
     if(h[4])throw Error("精臣上盖未关好");
     if(h[5])throw Error("精臣未检测到标签纸");
     this.log("上盖闭合 · 已装纸"+(h[6]?"":" · 未识别纸卷标签"));
-    return {lidClosed:true,paperInserted:true};
+    return {lidClosed:true,paperInserted:true,tag:h[6]===1};
+  }
+  async inspectRoll(){
+    const state=await this.status();
+    if(!state.tag)return null;
+    let written=false;
+    try{
+      const data=await this.ask(0x1a,[1],0x1b,2500,()=>{written=true});
+      const roll=decodeRoll(data);
+      if(!roll)this.log("纸卷信息无法解析，请手动核对尺寸");
+      return roll;
+    }catch(e){
+      // 只有已写入、完全无回包才按不支持 RFID 处理。断联、残帧、校验错误仍中止。
+      if(!(e instanceof BleTimeout&&written&&!this.buffer.length&&!this.dead))throw e;
+      this.assertLive();
+      this.log("读取纸卷超时，请手动核对尺寸");
+      return null;
+    }
   }
   async accepted(cmd,args,reply,wait,onWritten){
     const result=await this.ask(cmd,args,reply,wait,onWritten);
@@ -143,7 +177,8 @@ class B1Printer extends Printer{
     if(job.profile!=="b1pro"||!job.rows.length||!this.verified)throw Error("精臣任务不匹配");
     // V4 的任务总页数和此页份数必须一致，整张点阵只上传一次。
     const n=job.copies;
-    await this.status();
+    const fresh=await this.inspectRoll();
+    checkJobRoll(job,fresh);
     guardStart(job);
     progress("B1 Pro 已识别，正在设置间隙纸和浓度…");
     job.configuring=true;

@@ -8,8 +8,15 @@ const svc='e7810a71-73ae-499d-8c15-faa9aef0c3f2',characteristic='bef8d6c9-9c21-4
 function send(cmd,values){
  const b=[cmd,values.length,...values];return Buffer.from([85,85,...b,b.reduce((a,b)=>a^b,0),170,170]);
 }
+// 合成序列号、UID 和计数。商品码对应已核对的 40 × 30 mm 规格。
+function rollReply(code='6971501227750',used=1,capacity=230,type=1){
+ const serial=Buffer.from('TEST_SERIAL_0001');
+ return send(0x1b,[1,2,3,4,5,6,7,8,code.length,...Buffer.from(code),serial.length,...serial,
+   1,20,used>>8,used&255,type,...(capacity===null?[]:[capacity>>8,capacity&255])]);
+}
 async function run(test){
- const size=({'40x30':'40x30','custom':'37x33','maximum':'50x350'})[test]||(test.endsWith('tall')?'50x70':'50x30');
+ const tagged=test.startsWith('roll ')||test==='batch roll';
+ const size=({'40x30':'40x30','custom':'37x33','maximum':'50x350'})[test]||(tagged?'40x30':test.endsWith('tall')?'50x70':'50x30');
  const [W,H]=({'40x30':[472,354],'37x33':[437,390],'50x30':[576,354],'50x70':[576,827],'50x350':[576,4134]})[size];
  const el={},hist=[],handlers={},pageEvents={};
  const status11=Buffer.from('5555B30B000064000C1B0000000000CBAAAA','hex');
@@ -45,7 +52,21 @@ async function run(test){
       if(test==='bad crc')reply[6]^=1;
    }else if(c===220){
      assert.equal(data[0],4);
-     reply=send(217,test==='new firmware'?[1,2]:[0x1f,0x50,0x50,0x48,test==='open'?1:0,test==='paper'?1:0,1,0,0,0,0,0,0]);
+     reply=send(217,test==='new firmware'?[1,2]:[0x1f,0x50,0x50,0x48,test==='open'?1:0,test==='paper'?1:0,tagged&&!(test==='roll lost'&&opens===2)?1:0,0,0,0,0,0,0]);
+   }else if(c===0x1a){
+     assert.equal(data.toString('hex'),'01');assert(tagged);
+     reply=rollReply();
+     if(test==='roll unknown'||test==='roll swap'&&opens===2)reply=rollReply('UNKNOWN-CODE');
+     if(test==='roll capacity absent')reply=rollReply('TEST',1,null);
+     if(test==='roll short')reply=send(0x1b,[0]);
+     if(test==='roll no reply'||test==='roll timeout after'&&opens===2)return;
+     if(test==='roll partial'){rx(reply.subarray(0,9));return}
+     if(test==='roll checksum')reply[8]^=1;
+     if(test==='roll invalid')reply=send(0x1b,[...Array(8).fill(1),250,...Array(7).fill(0)]);
+     if(test==='roll unsupported')reply=rollReply('TEST',1,230,3);
+     if(test==='roll low'||test==='roll became low'&&opens===2)reply=rollReply(undefined,230);
+     if(test==='roll refresh'&&opens===2)reply=rollReply(undefined,9);
+     if(test==='roll split'){rx(reply.subarray(0,17));reply=reply.subarray(17)}
    }else if(c===33||c===35){assert.equal(data[0],c===33?3:1);reply=send(c+16,[1])}
    else if(c===1){assert.deepEqual([...data],[0,copies,0,0,0,0,0,1,0]);reply=send(2,[test==='refused'?0:1])}
    else if(c===0xa3){
@@ -122,14 +143,43 @@ async function run(test){
   }
   layouts[0].onclick();
  }
- await el.connect.onclick();assert.equal(requests,1);assert.equal(opens,1);assert(!gatt.connected);assert(hist.every(c=>[193,165,64,220].includes(c)));
- if(['bad protocol','B1','bad crc','timeout','open','paper','new firmware'].includes(test)){
+ if(test==='roll match'){el.stock.value='50x70';el.stock.onchange();el.copies.value='8'}
+ await el.connect.onclick();assert.equal(requests,1);assert.equal(opens,1);assert(!gatt.connected);assert(hist.every(c=>[193,165,64,220,26].includes(c)));
+ assert(!el.log.textContent.includes('01 02 03 04 05 06 07 08'));
+ if(['bad protocol','B1','bad crc','timeout','open','paper','new firmware','roll checksum','roll partial'].includes(test)){
    assert.equal(el.message.dataset.state,'error',test);assert.equal(el.linkState.textContent,'未连接');return;
  }
  assert.equal(el.message.dataset.state,'ok',el.log.textContent);
+ if(test==='roll match'){
+   assert.equal(el.stock.value,'40x30');assert.equal(el.copies.value,'1');assert.equal(el.preview.width,472);
+   assert.equal(vm.runInContext('preferredStock',env),'50x70');
+   assert.match(el.rollTitle.textContent,/预计剩余 229 张/);assert.equal(el.rollRemember.hidden,true);
+ }
+ if(test==='roll refresh'){
+   await el.rollRefresh.onclick();assert.equal(opens,2);assert(!gatt.connected);
+   assert.match(el.rollTitle.textContent,/预计剩余 221 张/);assert(!hist.includes(0x21));return;
+ }
+ if(test==='roll mismatch'||test==='roll unsupported'){
+   if(test==='roll mismatch'){el.stock.value='50x30';el.stock.onchange()}
+   await el.print.onclick();assert(!el.confirmPrint.open);assert(!el.rollWarning.hidden);assert.equal(opens,1);
+   if(test==='roll mismatch'){el.rollMatch.onclick();assert.equal(el.stock.value,'40x30')}
+   return;
+ }
+ if(test==='roll unknown'){
+   const store=new Map();env.location={protocol:'file:',pathname:'/bean.html'};
+   env.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+   env.askCard=async()=>true;
+   assert(!el.rollRemember.hidden);assert.match(el.rollTitle.textContent,/未匹配/);
+   el.stock.value='37x33';el.stock.onchange();await el.rollRemember.onclick();
+   assert.deepEqual([...store.values()],['37x33']);
+   el.stock.value='50x30';el.stock.onchange();await el.rollRefresh.onclick();
+   assert.equal(el.stock.value,'37x33');await el.rollRemember.onclick();assert.equal(store.size,0);return;
+ }
+ if(['roll capacity absent','roll short','roll no reply','roll invalid'].includes(test))assert.match(el.rollTitle.textContent,/余量未知/);
  if(test==='switch'){el.lpSwitch.onclick();assert.equal(el.preview.width,440);assert.equal(el.linkState.textContent,'未连接');return}
  if(batch){el.copies.value=String(copies);el.copies.oninput();assert.equal(el.printText.textContent,'打印 '+copies+' 张')}
  await el.print.onclick();assert(el.confirmPrint.open,[el.message.textContent,el.warning.textContent,el.log.textContent].join("\n"));assert.equal(el.proof.height,H);assert.equal(opens,1);
+ if(test==='roll low'){assert.match(el.confirmRoll.textContent,/剩余 0 张/);assert.match(el.confirmRoll.textContent,/不足/);el.cancel.onclick();return}
  if(batch){
    assert.equal(el.sendText.textContent,'确认打印 '+copies+' 张');
    assert.match(el.paperHint.textContent,/一次提交/);assert(el.copies.disabled);el.copies.value='4';
@@ -138,6 +188,12 @@ async function run(test){
  const result=el.send.onclick();assert(el.lpSwitch.disabled);await el.send.onclick();await result;
  assert.equal(opens,2);assert(!gatt.connected);assert(hist.filter(c=>c===1).length<=1);
  assert.equal(el.copies.value,'1');assert(!el.copies.disabled);
+ if(['roll swap','roll lost','roll timeout after','roll became low'].includes(test)){
+   assert.equal(el.message.dataset.state,'error');assert(el.reviewNotice.hidden);assert.match(el.message.textContent,/未启动/);
+   assert(!hist.some(c=>[0x21,0x23,1,0x13,0x84,0x85,0xe3].includes(c)));return;
+ }
+ if(test==='roll match'||test==='roll split')assert.match(el.rollTitle.textContent,/剩余 228 张/);
+ if(test==='batch roll')assert.match(el.rollTitle.textContent,/剩余 226 张/);
  if(test==='no 14'||test.startsWith('B3 ')&&!delayed){
    assert.equal(el.message.dataset.state,'error');assert(!el.reviewNotice.hidden);
    assert.equal(got,0);assert(!hist.includes(0xe3));
@@ -178,7 +234,8 @@ async function run(test){
  const recovered=pixels.join('');assert.equal(recovered.length,d.length/4);
  for(let i=0;i<recovered.length;i++)assert.equal(+recovered[i],d[i*4]===0?1:0);
 }
-(async()=>{for(const t of ['B3 before 14','40x30','split B3','no 14','batch B3','B3 invalid progress','B3 unknown length','B3 error','B3 bad checksum','custom','maximum',
+(async()=>{for(const t of ['roll match','roll unknown','roll swap','roll refresh','roll mismatch','roll low','roll became low','roll lost','roll split','roll short','roll no reply','roll timeout after','roll invalid','roll checksum','roll partial','roll unsupported','roll capacity absent','batch roll',
+ 'B3 before 14','40x30','split B3','no 14','batch B3','B3 invalid progress','B3 unknown length','B3 error','B3 bad checksum','custom','maximum',
  'chooser','B1','bad protocol','bad crc','timeout','open','paper','new firmware','switch','cancel','swap','refused','printer error','disconnect','card','tall','fragmented','batch','batch tall','batch 99','batch slow','batch stall','batch drop','batch excess','batch back',
  'hidden before','unknown start','unknown end','end extra byte','wrong page ack','short rows','no rows report','zero progress']){
  await run(t);console.log('PASS',t)

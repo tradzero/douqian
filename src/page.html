@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#fffefa">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
-<title>豆签 · 咖啡豆标签设计 双机试用版 v1.19 β</title>
+<title>豆签 · 咖啡豆标签设计 双机试用版 v1.20 β</title>
 <style>
 /* STYLE */
 
@@ -35,7 +35,7 @@
  <div class="shell top">
   <div class="brand">
    <svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><rect width="48" height="48" rx="15" fill="#174e3f"/><g transform="rotate(34 24 24)" fill="#fbf9ee"><path d="M25 6C8 5 5 34 23 42c6-16-10-17 2-36Z"/><path d="M28 7c-10 16 6 19-2 35C45 40 43 10 28 7Z"/></g><path d="M9 9v8M5 13h8" stroke="#f2bd74" stroke-width="1.8"/></svg>
-   <h1>豆签</h1><span>Bean Press</span><small>v1.19 β</small>
+   <h1>豆签</h1><span>Bean Press</span><small>v1.20 β</small>
   </div>
   <div class="connection">
    <div class="machine"><b id="deviceName">硕方 LP5125BT Plus</b><span id="linkState">未连接</span></div>
@@ -159,6 +159,13 @@
      </div>
     </div>
     <div id="cardStatus" role="status" hidden></div>
+    <section id="rollBox" aria-label="精臣纸卷" hidden>
+     <div class="between"><b id="rollTitle"></b><button class="quiet" id="rollRefresh">刷新纸卷</button></div>
+     <div id="rollInfo" role="status"></div>
+     <div id="rollWarning" hidden></div>
+     <button id="rollMatch" class="outline" hidden></button>
+     <button id="rollRemember" class="outline" hidden></button>
+    </section>
     <div id="feedback" class="inlineBar" hidden><span id="quickMessage"></span><button class="quiet" id="jumpLog">查看日志</button></div>
     <div class="inlineBar attention" id="reviewNotice" hidden><span id="reviewText"></span><button class="quiet" id="reviewOpen">核对出纸</button></div>
     <div id="previewWarning" class="inlineBar attention" hidden></div>
@@ -202,7 +209,7 @@
       <option value="" id="otherStock" hidden></option>
      </select>
      <button id="stockEdit" class="outline" aria-haspopup="dialog">自定义</button>
-     <small>宽 × 走纸方向高度。请按纸卷标注选择，尺寸不会自动识别。</small>
+     <small>宽 × 走纸方向高度。连接后按商品码匹配，未知纸卷请手动选择。</small>
      <button id="stockDefault" class="quiet" hidden>将此纸型设为常用</button>
     </div>
     <div class="length" id="tapeRow">
@@ -391,6 +398,7 @@
  <p id="target"></p>
  <div class="proof"><canvas id="proof" width="440" height="64" aria-label="即将发送的黑白点阵"></canvas></div>
  <p id="spec"></p>
+ <p id="confirmRoll" hidden></p>
  <p class="tip" id="paperHint">请确认已装好 12 mm 标签带。蓝牙打印处于试用阶段，异常时会停止发送，不会自动重打。</p>
  <div class="buttons"><button class="outline" id="cancel" autofocus>返回编辑</button><button id="send" class="primary"><svg><use href="#i-print"/></svg><span id="sendText">确认打印 1 张</span></button></div>
 </dialog>
@@ -414,6 +422,7 @@
   <li>点预览旁的「保存豆卡」保存内容、标识、机型和版式。打开「豆卡库」搜索并载入。修改后可更新原卡或另存新卡。豆卡在本机浏览器保存，不跨设备同步。另存 HTML 只包含当前设计。</li>
   <li>点击日历上方的下拉菜单，选择「烘焙日期：」或「烘焙于」。只给月日时，日历定位到最近一次该日期，默认不打印年份。勾选「日期未知」会打印「烘焙日期：未知」，清空日期则整项省略。</li>
   <li>「自动加抬头」会在空间足够时补上国家、豆名、品种、海拔、处理法、烘焙程度和风味等字段名。空间小的行会先省略抬头，保留内容。取消勾选可使用精简版。</li>
+  <li>连接精臣后按纸卷商品码匹配尺寸，换卷请点「刷新纸卷」。新商品码选好纸型后可点「记住尺寸」。余量为估值，缺少计数时请核对实物。</li>
   <li>硕方按 8 点/mm 排版。精臣按 300 dpi 排版，输出宽度最多 576 点。间隙纸可自定义宽 20–50 mm、高 8–350 mm。宽度横跨打印头，高度沿走纸方向。实际出纸和边距以机器为准。PNG 只包含黑白点阵。</li>
   <li>用加减按钮或直接输入份数，核对预览和张数后确认。打印期间保持页面在前台。任务结束后份数回到 1 张，另存 HTML 不会保存份数。</li>
   <li>硕方逐张提交，可点「本张后停止」。页面切到后台会停止启动后续张。精臣一次提交全部份数，断开蓝牙后仍可能继续打印。两种机型都请保持页面在前台。</li>
@@ -432,6 +441,7 @@
 /* B1 */
 /* CARD */
 /* SAFETY */
+/* ROLL */
 /* APP */
 /* CONTROLS */
 /* IMPORT */

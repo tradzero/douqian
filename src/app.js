@@ -104,6 +104,7 @@ function sync(){
   if(!supported)$("linkState").textContent="蓝牙不可用";
   $("printText").textContent=locked?(active?"请稍候…":"正在连接…"):n?"打印 "+n+" 张":"打印";
   if(!runningJob)refreshReview();
+  syncRoll();
 }
 function canSaveDesign(){
   const branded=markMode==="brandMode";
@@ -319,6 +320,11 @@ $("stock").onchange=()=>{
   message("纸型已改为 "+paperSize().name+"，份数已恢复为 1 张。请核对实际纸卷。","ok");
 };
 $("stockDefault").onclick=()=>$("stock").dispatchEvent(new Event("change",{bubbles:true}));
+$("rollRefresh").onclick=refreshRoll;
+$("rollRemember").onclick=rememberRoll;
+$("rollMatch").onclick=()=>{
+  if(!locked&&!pendingJob&&isB1()&&selected)setConnectedRoll(currentRoll);
+};
 function previewStock(){
   const value=$("stockWidth").value.trim()+"x"+$("stockHeight").value.trim();
   const paper=stockSize(value);
@@ -395,6 +401,7 @@ function clearJob(){
 function disconnect(){
   clearJob();
   if(link)link.close();
+  currentRoll=null;
   link=null;selected=null;sync();
 }
 // 短连接是主要保障。支持 Web Locks 且共享同一存储分区的页面还会互斥，绝不排队延迟打印。
@@ -508,13 +515,15 @@ async function connect(byName=false){
     if(!matchesDevice(d))throw Error("所选设备与 "+printerName()+" 不匹配");
     log("已选择 "+printerName());
     message("正在连接并检查设备…");
-    await usePrinter(d,async p=>{
-      const state=await p.status();
-      if(!isB1())requireIdle(state);
-      p.assertLive();log("状态检查通过");
+    const roll=await usePrinter(d,async p=>{
+      if(isB1())return p.inspectRoll();
+      requireIdle(await p.status());
+      p.assertLive();
     });
+    log("状态检查通过");
     selected=d;
-    message("设备已选定，已释放蓝牙连接。确认打印时会重新连接并检查状态。","ok");
+    if(isB1())setConnectedRoll(roll);
+    else message("设备已选定，已释放蓝牙连接。确认打印时会重新连接并检查状态。","ok");
     return true;
   }catch(e){
     if(!picked&&e.name==="NotFoundError"){
@@ -537,17 +546,21 @@ $("print").onclick=async()=>{
   if(unresolved(profile)){openReview();return}
   if(document.hidden){message("请回到前台再发起打印。","error");return}
   render();
-  const copies=readCopies();
-  if(issue||!copies)return;
+  if(issue||!readCopies())return;
   if(!selected&&!await connect())return;
   if(!matchesDevice(selected)||document.hidden)return;
   if(unresolved(profile)){openReview();return}
+  // 首次连接可能因为纸卷尺寸变化重排点阵并重置份数。
+  const copies=readCopies();
+  if(issue||!copies)return;
   const item=readItem();
   const paper=paperSize();
   if(isB1()){
+    const stock=$("stock").value,mismatch=rollMismatch(currentRoll,stock);
+    if(mismatch){message(mismatch,"error");return}
     let rows;
     try{rows=niimRows(raster.img)}catch(e){message(e.message,"error");return}
-    pendingJob={profile,device:selected,paper,copies,rows,packets:rows.length,started:false};
+    pendingJob={profile,device:selected,paper,copies,stock,roll:currentRoll,rows,packets:rows.length,started:false};
   }else{
     const pixels=packColumns(raster.img.data);
     if(!pixels.some(v=>v)){message("标签为空，请检查设计内容。","error");return}
@@ -564,7 +577,13 @@ $("print").onclick=async()=>{
   $("question").textContent=$("sendText").textContent+"？";
   $("spec").textContent=paper.name+" · "+proof.width+" × "+proof.height+" 点 · "+copies+" 张";
   const repeat=copies===1?"":isB1()?"全部份数会一次提交，断开蓝牙后仍可能继续打印。":"逐张发送，可点「本张后停止」。";
-  $("paperHint").textContent=(isB1()?"请确认已安装 "+paper.name+" 黑白间隙纸，浓度 3。纸张尺寸未自动核验。":"请确认已装好 12 mm 标签带。首张开始前若首次查询或设备检查无回复，最多重连复查一次。")+repeat+"异常时不会自动重打。";
+  $("confirmRoll").hidden=!isB1();
+  if(isB1()){
+    const low=lowPaper(currentRoll,copies);
+    $("confirmRoll").dataset.warn=String(low||!rollStock(currentRoll));
+    $("confirmRoll").textContent=(rollStock(currentRoll)?"纸卷尺寸已匹配":"尺寸未识别，请手动核对")+" · "+rollCount(currentRoll)+(low?"。"+lowPaperText:"");
+  }
+  $("paperHint").textContent=(isB1()?"请确认已安装 "+paper.name+" 黑白间隙纸，浓度 3。开始前会复查纸卷。":"请确认已装好 12 mm 标签带。首张开始前若首次查询或设备检查无回复，最多重连复查一次。")+repeat+"异常时不会自动重打。";
   $("target").textContent=selected.name.trim();
   sync();
   $("confirmPrint").showModal();
@@ -612,11 +631,18 @@ $("send").onclick=async()=>{
   try{
     message("正在重新连接打印机…");
     await usePrinter(job.device,p=>p.printJob(job,progress),job);
+    if(b1&&currentRoll?.remaining!=null)
+      currentRoll={...currentRoll,remaining:Math.max(0,currentRoll.remaining-job.completed)};
     const result=job.completed<job.copies?(job.backgrounded?"页面曾切到后台。":"")+"已停止连打，已完成 "+job.completed+" / "+job.copies+" 张，未启动 "+(job.copies-job.completed)+" 张。":
       b1?"B1 Pro 已确认 "+job.completed+" 张并结束任务。":"已提交 "+job.completed+" 张，打印机已回到空闲状态。";
     trace(result);log(result);
     message(result+"已释放连接，请核对实际出纸和方向。","ok");
-  }catch(e){failure(e,job)}
+  }catch(e){
+    if(e instanceof RollChanged&&!job.started){
+      const text="未启动打印。"+e.message;
+      trace(text);log(text);message(text,"error");
+    }else failure(e,job);
+  }
   finally{
     stop.onclick=null;stop.hidden=true;$("save").hidden=false;
     $("copies").value="1";

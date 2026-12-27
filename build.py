@@ -10,7 +10,7 @@ DIST = ROOT / "dist"
 OUT = DIST / "豆签-PWA"
 MODULES = (
     "style.css", "protocol.js", "render.js", "b1.js", "card.js", "safety.js",
-    "app.js", "controls.js", "import.js", "transfer.js", "library.js",
+    "roll.js", "app.js", "controls.js", "import.js", "transfer.js", "library.js",
     "diagnostics.js", "experience.js",
 )
 ASSETS = ("manifest.webmanifest", "icon-192.png", "icon-512.png",

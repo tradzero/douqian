@@ -353,6 +353,16 @@ dialog{max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contai
 #stock{width:100%;min-width:0;padding:9px 6px;border:1px solid #cdd7cf;border-radius:9px;font:inherit;background:white;color:var(--green);font-weight:600}
 #stockEdit{padding:0 10px;min-height:42px;font-size:14px}
 #stockDialog{width:390px}
+#rollBox{margin-top:10px;padding:6px 12px 9px;background:#f8fbf6;border:1px solid #ceddd1;border-radius:12px;font-size:14px;color:var(--green)}
+#rollBox .between{gap:6px;margin:0}
+#rollBox button{font-size:13px;min-height:36px;padding:0 9px;flex-shrink:0}
+#rollRefresh{background:#e3eee5;color:var(--green)}
+#rollBox .outline{margin:7px 6px 0 0}
+#rollInfo{font-size:12px;color:#476354;margin-top:3px;overflow-wrap:anywhere}
+#rollWarning,#confirmRoll[data-warn=true]{color:#8c4315;font-weight:600}
+#rollWarning{font-size:13px;margin-top:5px}
+#confirmRoll{font-weight:600;color:var(--green)}
+@media(max-width:380px){#rollBox{padding-inline:9px;font-size:13px}}
 .stockInputs{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:12px;margin-top:16px}
 .stockInputs span{line-height:43px;color:var(--muted)}
 .stockInputs input[type=text]{font-size:17px}

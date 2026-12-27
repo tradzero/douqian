@@ -2,7 +2,7 @@
 
 粘贴一份豆单，核对黑白点阵，再通过蓝牙打印。支持单文件 HTML 和可离线启动的 PWA。编辑、排版、保存豆卡都在本机完成。
 
-**v1.19 β**　[安装与更新](docs/安装说明.md) · [试用豆单](#试用豆单) · [开发与测试](#开发与测试)
+**v1.20 β**　[安装与更新](docs/安装说明.md) · [试用豆单](#试用豆单) · [开发与测试](#开发与测试)
 
 | 机型 | 纸张 | 打印方式 |
 | --- | --- | --- |
@@ -67,9 +67,18 @@ SL28/SL34
 | 40 mm | 20、30、40、50、60 |
 | 50 mm | 20、25、30、40、50、60、70、80、100 |
 
-「自定义」支持整数毫米，宽 20–50 mm、高 8–350 mm。范围依据[精臣 B1 Pro 规格](https://www.niimbot.com/us/products/niimbot-b1-pro-coffee-shop-label-printer)。[B 系列白色标签纸](https://www.niimbot.com/uk/products/niimbot-white-label-paper-b-series)有 40 × 30 mm 等规格。预设是排版尺寸，购买前请核对耗材适配机型、形状和纸型。豆签只发送黑白间隙纸指令，不自动读出纸卷尺寸。短标签若放不下所有信息，需精简内容后再打印。
+「自定义」支持整数毫米，宽 20–50 mm、高 8–350 mm。范围依据[精臣 B1 Pro 规格](https://www.niimbot.com/us/products/niimbot-b1-pro-coffee-shop-label-printer)。[B 系列白色标签纸](https://www.niimbot.com/uk/products/niimbot-white-label-paper-b-series)有 40 × 30 mm 等规格。预设是排版尺寸，购买前请核对耗材适配机型、形状和纸型。豆签只支持黑白矩形间隙纸。短标签若放不下所有信息，需精简内容后再打印。
 
 40 × 30 mm 按 300 dpi 换算为 472 × 354 点。大尺寸纸张的输出宽度上限为 576 点，参考[打印头实测和点阵尺寸](https://github.com/iscarelli/niimbot-web-bluetooth/blob/main/registry.json)。具体边距和走纸仍需用对应纸卷验证。
+
+### 识别纸卷与估算余量
+
+连接 B1 Pro 时读取纸卷 RFID。已核对的商品码 `6971501227750` 会匹配 40 × 30 mm。尺寸来自商品码映射，不用容量推断。换卷后点「刷新纸卷」重新读取。自动匹配只改变本次设计，切换尺寸时份数恢复为 1 张。
+
+- 新商品码请先选好实际纸型，点「记住尺寸」。同一浏览器和应用地址会记住该商品码，可用「忘记尺寸」移除。不会写入纸卷。
+- 预计剩余张数等于标称容量减去标签记录的已用张数，最低显示 0。打印成功后按已确认张数扣减估值，下次读取以纸卷计数为准。手撕、走纸和计数延迟都可能造成偏差。容量缺失时显示「余量未知」。
+- 确认打印后会复查纸卷。商品码发生变化、识别尺寸不符或此前能识别的纸卷读不到时，本次任务会在启动前停止。若始终没有可读标签，需手动核对尺寸。预估余量不足时请核对实物。
+- 程序不记录纸卷 UID 或序列号。字段顺序参考 [B1 Pro 耗材读取记录](https://github.com/iscarelli/niimbot-web-bluetooth/blob/main/docs/protocol-v4.md#consumable-status) 和 [niimbluelib 解析器](https://github.com/MultiMote/niimbluelib/blob/main/src/packets/packet_parser.ts)。
 
 ## 开发与测试
 
