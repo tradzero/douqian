@@ -154,6 +154,7 @@ refreshWidgets();
 
 // 输入框随时可手填。弹窗内的改动在选择单项或确认后才写入表单。
 const pickLists={
+  weight:["重量","10g 15g 18g 20g 25g 30g 50g 100g 125g 150g 200g 227g 250g 454g 500g 1kg"],
   country:["国家","埃塞俄比亚 肯尼亚 巴拿马 哥伦比亚 巴西 哥斯达黎加 危地马拉 中国 印度尼西亚 洪都拉斯 萨尔瓦多 秘鲁 卢旺达 布隆迪 坦桑尼亚 也门 玻利维亚 墨西哥"],
   variety:["品种","SL28 SL34 瑰夏 铁皮卡 波旁 卡杜拉 卡杜艾 原生种 74110 74112 74158 帕卡马拉 爪哇 粉红波旁 卡斯蒂略 卡蒂姆 Ruiru11 Batian"],
   process:["处理法","水洗 日晒 蜜处理 厌氧水洗 厌氧日晒 湿刨 半水洗 双重厌氧 发酵水洗 红蜜 黄蜜 黑蜜 白蜜 酒桶发酵 二氧化碳浸渍红酒日晒 氮气浸渍厌氧日晒后水洗干燥"],
@@ -236,9 +237,12 @@ function syncChoices(){
   markChoices($("savedTags"),values);
   $("pickerClear").disabled=!choice.value;
   const max=$(picking).maxLength;
-  $("pickerDone").disabled=max>0&&values.join("/").length>max;
+  const invalidWeight=picking==="weight"&&values.length&&!formatWeight(choice.value);
+  $("pickerDone").disabled=!!invalidWeight||max>0&&values.join("/").length>max;
   $("saveTag").disabled=!values.length||$("pickerDone").disabled;
-  $("pickerHelp").textContent=$("pickerDone").disabled?"超过 "+max+" 个字符，请精简后再完成。":
+  $("pickerHelp").textContent=invalidWeight?"请输入正数，如 20、12.5g 或 1kg。":
+    $("pickerDone").disabled?"超过 "+max+" 个字符，请精简后再完成。":
+    picking==="weight"?"点选即填入。纯数字按克计算，清空后不打印重量。":
     picking==="variety"?"可多选。用 / 分隔多个品种，保存时会拆成独立标签。":
     picking==="roast"?"点选即填入。也可以直接输入，再点「完成」。":"点选即填入。常用内容可存为标签，下次直接点选。";
 }

@@ -10,7 +10,6 @@ function restoreDesign(saved,readyLogo=null){
   $("brandTitle").checked=saved.brandTitle;
   $("dateStyle").value=saved.dateStyle;
   if(saved.calendar)$("calendar").value=saved.calendar;
-  $("origin").parentElement.open=!!$("origin").value;
   if(readyLogo)logo=readyLogo;
   else if(saved.logo){
     const version=++logoVersion,image=new Image();

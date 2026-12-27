@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const portableTemplate=document.documentElement?.cloneNode(true);
 const originalDesign=$("bootNote").dataset.design?JSON.parse($("bootNote").dataset.design):null;
 const keys=["bean","origin","process","roast","roasted","notes"];
-const fieldKeys=[...keys,"country","variety","altitude"];
+const fieldKeys=[...keys,"country","variety","altitude","weight"];
 const tagFields=["country","variety","process","brandName","notes"];
 function beanScope(){
   return location.protocol==="file:"?location.pathname:new URL("./",location.href).pathname;
@@ -128,6 +128,11 @@ function formatAltitude(value){
   const range=height.match(/^(\d{1,5})\s*(?:[mM米]?\s*[-~～–—至]\s*(\d{1,5})\s*)?(?:m(?:asl)?|米)?$/i);
   return range?range[1]+(range[2]?"–"+range[2]:"")+" m":"";
 }
+function formatWeight(value){
+  const m=value.normalize("NFKC").trim().match(/^(\d+(?:\.\d+)?)\s*(kg|千克|公斤|g|克)?$/i);
+  if(!m||Number(m[1])<=0)return "";
+  return m[1]+(/^(kg|千克|公斤)$/i.test(m[2])?"kg":"g");
+}
 function dateText(item){
   if(!item.roasted)return "";
   const on=item.dateStyle==="on"&&item.roasted!=="未知";
@@ -138,17 +143,20 @@ function composeFields(fields){
   const prefix=country&&bean&&!useTitle&&!bean.startsWith(country)?country+" ":"";
   const title=prefix+bean;
   const varietyText=splitVariety(variety).join("/"),height=formatAltitude(altitude)||altitude;
+  const weight=formatWeight(fields.weight||"");
   const combine=parts=>parts.filter(Boolean).join(" · ");
   const label=(key,value)=>value?key+"："+value:"";
   const hasCountry=!useTitle&&country&&title.startsWith(country+" ");
   const captions={
     country:label("国家",country),
     bean:useTitle?bean:label("豆名",hasCountry?title.slice(country.length+1):bean),
-    origin:combine([useTitle?label("国家",country):"",label("品种",varietyText),label("海拔",height),origin]),
+    variety:label("品种",varietyText),altitude:label("海拔",height),
+    remark:label("备注",origin),weight:label("重量",weight),
+    origin:combine([useTitle?label("国家",country):"",label("品种",varietyText),label("海拔",height),origin,label("重量",weight)]),
     process:label("处理法",fields.process),roast:label("烘焙程度",fields.roast),notes:label("风味",fields.notes)
   };
   captions.title=combine([hasCountry?captions.country:"",captions.bean]);
-  return {...fields,bean:title,origin:combine([useTitle?country:"",varietyText,height,origin]),captions};
+  return {...fields,bean:title,origin:combine([useTitle?country:"",varietyText,height,origin,weight]),captions};
 }
 function readItem(){
   const branded=markMode==="brandMode", useTitle=branded&&$("brandTitle").checked;
@@ -228,7 +236,8 @@ function render(){
   }else raster=labelPaint($("preview"),item,layout);
   const marker=item.icon?"咖啡豆图标":item.logo?"品牌 Logo":item.brand;
   $("preview").setAttribute("aria-label",item.bean?"标签点阵 · "+[marker,...keys.map(k=>k==="roasted"?dateText(item):item[k])].filter(Boolean).join("，"):"空白豆卡");
-  issue=item.branded&&loadingLogo?"正在处理 Logo，请稍候。":
+  issue=item.weight&&!formatWeight(item.weight)?"重量请填正数，如 20、12.5g 或 1kg，也可以留空。":
+    item.branded&&loadingLogo?"正在处理 Logo，请稍候。":
     item.branded&&logoError?"请重新选择 Logo 或返回文字模式。":
     raster?.logoBlank?"Logo 缩小后无法辨认，请换用线条较粗的深色图案。":
     item.branded&&(item.useTitle?!item.bean:!item.brand&&!item.logo)?(item.useTitle?"请填写品牌名。":"请输入品牌名或选择 Logo。"):

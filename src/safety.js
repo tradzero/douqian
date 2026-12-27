@@ -1,5 +1,5 @@
 // 只存待核对的进度。字段、设备名、点阵与通信内容不进入这份记录。
-const APP_VERSION="1.18";
+const APP_VERSION="1.19";
 let runningJob=null,sessionNo=0,reviewing=null;
 const pendingLocal=new Map();
 const summary=[];

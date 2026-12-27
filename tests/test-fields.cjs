@@ -35,7 +35,7 @@ function sample(name,i){
     console.log(name,i,'min',r.minHeight,r.overflow?'OVERFLOW':'',lines.map(a=>a.join('@')).join(' | '));
     fs.writeFileSync(dir+'/'+name+'-'+i+'.png',el.preview.toBuffer('image/png'));
   }
-  return {...r,text:lines.map(l=>l[0]).join('|')};
+  return {...r,text:lines.map(l=>l[0]).join('|'),drawn:lines.slice()};
 }
 function all(name){return [0,1,2].map(i=>sample(name,i))}
 all('pincle');
@@ -121,6 +121,34 @@ for(const headings of [true,false]){
   for(let i=0;i<3;i++)assert(sample('',i).text.includes('1000/1300 m'));
 }
 console.log('PASS B1 presets, size limits, slash altitude and 40x30 preview');
+const nine=['Pincle','卡马文迪','肯尼亚','水洗','浅烘','12/16','SL28/SL34','1000/1300','李子,黄糖,绿茶'];
+for(const [raw,formatted] of [['20','20g'],['12.5 克','12.5g'],['２５０Ｇ','250g'],['1kg','1kg'],['0',''],['-3g',''],['20mg','']]){
+  assert.equal(env.formatWeight(raw),formatted);
+}
+assert(env.parseBeanSheet('豆名：蜜桃\n重量：-2').error);
+const named=env.parseBeanSheet('豆名：蜜桃\n净重：20 克\n风味：花香\n备注：混装');
+assert.equal(named.fields.origin,'混装');assert.equal(named.fields.notes,'花香');assert.equal(named.fields.weight,'20g');
+paste([...nine,'20']);assert.equal(el.weight.value,'20g');assert.equal(el.origin.value,'');
+paste([...nine,'20','混装']);
+el.headings.checked=true;
+for(const size of ['40x30','50x30','50x70']){
+  env.setStock(size);
+  for(const row of all('weight-'+size)){
+    assert(!row.overflow&&row.minHeight>=12,row.text);
+    const info=row.drawn.filter(([s])=>/^(品种|海拔|处理法|烘焙程度|备注|重量)：/.test(s));
+    assert.equal(new Set(info.map(([,size])=>size)).size,1,JSON.stringify(info));
+    for(const word of ['品种：SL28/SL34','海拔：1000/1300 m','处理法：水洗','烘焙程度：浅烘','备注：混装','重量：20g','风味：'])assert(row.text.includes(word),row.text);
+  }
+}
+env.setStock('40x30');el.headings.checked=false;
+const compact=sample('',0).text;
+assert(compact.includes('20g')&&compact.includes('混装')&&!compact.includes('重量：'));
+el.headings.checked=true;el.weight.value='abc';el.fields.oninput();assert(el.save.disabled&&el.print.disabled);
+paste(nine);assert.equal(el.weight.value,'');assert.equal(el.origin.value,'');assert(!sample('',0).text.includes('重量'));
+el.weightPick.onclick();el.presets.children.find(b=>b.textContent==='20g').onclick();
+assert.equal(el.weight.value,'20g');el.lpSwitch.onclick();
+for(let i=0;i<3;i++)assert(sample('',i).text.includes('20g'));
+console.log('PASS optional weight, remarks, legacy paste, presets and B1 headings');
 env.location={protocol:'file:',pathname:'/local/bean.html'};
 const store=new Map();
 env.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};

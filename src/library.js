@@ -15,7 +15,6 @@ $("newCard").onclick=async()=>{
   for(const id of [...fieldKeys,"brandName","pasteText","customChoice"])$(id).value="";
   $("copies").value="1";
   $("brandTitle").checked=false;
-  $("origin").parentElement.open=false;
   markMode="icon";
   clearLogo();
   refreshWidgets();
@@ -116,7 +115,7 @@ function displayCards(){
     top.append(cardNode("b","",card.name));
     if(card.draft)top.append(cardNode("small","","草稿"));
     if(current)top.append(cardNode("small","","当前"));
-    const summary=[v.brandName,v.country,v.roast,v.roasted?"烘焙 "+v.roasted:""].filter(Boolean).join(" · ");
+    const summary=[v.brandName,v.country,v.roast,typeof v.weight==="string"&&formatWeight(v.weight),v.roasted?"烘焙 "+v.roasted:""].filter(Boolean).join(" · ");
     const preview=cardNode("button","cardProof");
     preview.setAttribute("aria-label","打开豆卡 "+card.name);
     const img=cardNode("img");img.alt="";img.loading="lazy";img.src=card.preview;
@@ -251,8 +250,9 @@ async function loadCard(ref){
   cardBusy=true;
   try{
     const card=await cardStore("read",ref);
-    const {values:v,settings:s}=card;
-    if(!v||!s||![...fieldKeys,"brandName","length"].every(k=>typeof v[k]==="string")||
+    // v1.18 及之前的卡没有独立重量字段，保留原副标题。
+    const v={weight:"",...card.values},s=card.settings;
+    if(!s||![...fieldKeys,"brandName","length"].every(k=>typeof v[k]==="string")||
        !["supvan","b1pro"].includes(s.profile)||!markModes.includes(s.mode)||![0,1,2].includes(s.layout)||
        !stockSize(s.stock)||!Number.isInteger(+v.length)||+v.length<30||+v.length>100)
       throw Error("无法读取这张豆卡，当前内容已保留。");

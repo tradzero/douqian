@@ -30,6 +30,14 @@ function paperSize(){
 }
 function labelPaint(canvas,item,style){
   if(!isB1())return paint(canvas,item,style);
+  // 优先按独立字段排版。极小纸张或密集内容才回退为合并行。
+  if(item.headings!==false&&item.captions){
+    const grid=paintCard(canvas,item,style,true);
+    if(!grid.overflow&&grid.minHeight>=12)return grid;
+  }
+  return paintCard(canvas,item,style,false);
+}
+function paintCard(canvas,item,style,detailed){
   const {w,h}=paperSize();
   canvas.width=w;canvas.height=h;
   const g=canvas.getContext("2d",{willReadFrequently:true});
@@ -58,7 +66,7 @@ function labelPaint(canvas,item,style){
   }
   function font(px,weight){g.font=weight+" "+px+"px "+face}
   // 以字形实际着墨区域而非字距框为准，把每一行放在同一条中轴线上。
-  function fit(text,bw,bh,maxSize,weight,full){
+  function fit(text,bw,bh,maxSize,weight,full,wrap=true){
     if(!text||text.length>512||bw<8||bh<8){overflow=true;problemField=section;return null}
     if(full&&full!==text&&full.length<=512){
       // 抬头只用现有行内的余量，不把正文挤到下一行。
@@ -68,7 +76,7 @@ function labelPaint(canvas,item,style){
     }
     font(28,weight);
     const variants=[[text]];
-    if(g.measureText(text).width*maxSize/28>bw&&bh>=32)variants.push(breakText(g,text,2));
+    if(wrap&&g.measureText(text).width*maxSize/28>bw&&bh>=32)variants.push(breakText(g,text,2));
     let best;
     for(const parts of variants){
       if(parts.length>1&&best?.size>=maxSize*.82)continue;
@@ -94,7 +102,7 @@ function labelPaint(canvas,item,style){
     if(!best){overflow=true;problemField=section}
     return best;
   }
-  function draw(block,y,invert=false){
+  function draw(block,y,invert=false,center=w/2){
     if(!block)return [];
     font(block.size,block.weight);
     g.fillStyle=invert?"#fff":"#000";
@@ -102,7 +110,7 @@ function labelPaint(canvas,item,style){
     for(const b of block.box){
       if(!overflow&&b.th<minHeight)problemField=section;
       minHeight=Math.min(minHeight,b.th);
-      g.fillText(b.v,Math.round((w-b.tw)/2+b.left),Math.round(top+b.asc));
+      g.fillText(b.v,Math.round(center-b.tw/2+b.left),Math.round(top+b.asc));
       top+=b.th+block.gap;
     }
     return block.parts;
@@ -115,16 +123,55 @@ function labelPaint(canvas,item,style){
   font(32,600);
   const longMethod=method&&g.measureText(method).width>width*1.32;
   add("mark",mark,longBrand?76:62,118);
-  add("title",true,reverse?84:81,190);
-  add("origin",origin,40,82);
-  add("method",method,longMethod?65:44,97);
+  add("title",true,detailed?72:reverse?84:81,detailed?153:190);
+  const gutter=portrait?32:24,cellWidth=(width-gutter)/2;
+  let detailSize=portrait?41:26;
+  if(detailed){
+    // 一对字段共用一行和字号。任一栏放不下时拆成通栏，不裁掉单位或抬头。
+    const row=(name,...values)=>{
+      const cells=values.filter(Boolean);
+      const min=portrait?23:19;
+      font(min,600);
+      if(cells.length===2&&cells.every(text=>g.measureText(text).width<=cellWidth-3)){
+        for(const text of cells)detailSize=Math.min(detailSize,Math.floor(min*(cellWidth-2)/g.measureText(text).width));
+        sections.push(["detail",portrait?78:38,cells,name]);
+      }else for(const text of cells){
+        const wrap=g.measureText(text).width>width-10;
+        sections.push(["detail",portrait?(wrap?118:78):(wrap?61:38),[text],name]);
+      }
+    };
+    if(splitCountry||item.useTitle)row("国家",cap.country);
+    row("品种或海拔",cap.variety,cap.altitude);
+    row("处理法或烘焙程度",cap.process,cap.roast);
+    row("备注或重量",cap.remark,cap.weight);
+  }else{
+    add("origin",origin,40,82);
+    add("method",method,longMethod?65:44,97);
+  }
   add("notes",notes,57,135);
   add("date",date,38,78);
   const natural=sections.reduce((n,row)=>n+row[1],0);
   const factor=Math.min(1.42,(h-(portrait?55:28))/natural);
+  // 实际字形高度也会限制字号。先测量全部信息行，再用同一个字号落笔。
+  const details=new Map();
+  if(detailed){
+    let previous;
+    do{
+      previous=detailSize;
+      for(const [key,units,cells,name] of sections){
+        if(key!=="detail")continue;
+        section=name;
+        const pair=cells.length===2;
+        const blocks=cells.map(text=>fit(text,pair?cellWidth:width-8,
+          units*factor*(pair ? .78 : .8),previous,600,null,!pair));
+        details.set(cells,blocks);
+        for(const block of blocks)if(block)detailSize=Math.min(detailSize,block.size);
+      }
+    }while(!overflow&&detailSize<previous);
+  }
   let top=(h-natural*factor)/2;
-  for(const [key,units] of sections){
-    section={mark:"品牌",title:"标题",origin:"品种或产地",method:"处理法或烘焙程度",notes:"风味",date:"烘焙日期"}[key];
+  for(const [key,units,cells,name] of sections){
+    section=name||{mark:"品牌",title:"标题",origin:"品种或产地",method:"处理法或烘焙程度",notes:"风味",date:"烘焙日期"}[key];
     const lane=units*factor,mid=top+lane/2;
     if(key==="mark"){
       const space=lane*.86;
@@ -160,14 +207,31 @@ function labelPaint(canvas,item,style){
         const bh=Math.floor(lane*.93);
         g.fillStyle="#000";g.fillRect(pad,Math.round(mid-bh/2),width,bh);
       }
-      titleLines=draw(fit(title,width-(reverse?26:6),lane*(reverse ? .72 : .82),max,800,splitCountry?cap?.bean:cap?.title),mid,reverse);
+      titleLines=draw(fit(title,width-(reverse?26:6),lane*(reverse ? .72 : .82),max,800,
+        detailed?null:splitCountry?cap?.bean:cap?.title),mid,reverse);
+    }
+    if(key==="detail"){
+      const blocks=details.get(cells);
+      if(cells.length===2){
+        const delta=(width+gutter)/4;
+        blocks.forEach((block,i)=>draw(block,mid,false,w/2+(i?delta:-delta)));
+        g.fillStyle="#000";
+        g.fillRect(Math.round(w/2)-1,Math.round(mid-lane*.27),2,Math.round(lane*.54));
+      }else{
+        const lines=draw(blocks[0],mid);
+        if(cells[0]===cap.process)methodLines=lines;
+      }
     }
     if(key==="origin")draw(fit(origin,width-8,lane*.82,portrait?46:31,600,fullOrigin),mid);
     if(key==="method")methodLines=draw(fit(method,width-6,lane*.82,portrait?50:32,600,fullMethod),mid);
     if(key==="notes"){
       const extra=portrait?14:7;
       rule(pad,top+extra*.42,width);
-      draw(fit(notes,width-12,lane*.70,portrait?53:37,700,cap&&"风味："+notes),mid+extra*.55);
+      const flavor=detailed?"风味："+notes:notes;
+      font(portrait?31:22,700);
+      const wrap=g.measureText(flavor).width>width-14;
+      draw(fit(flavor,width-12,lane*.70,portrait?53:37,700,
+        !detailed&&cap&&"风味："+notes,wrap),mid+extra*.55);
     }
     if(key==="date"){
       const stamp=fit(date,width-8,lane*.76,portrait?37:26,600);

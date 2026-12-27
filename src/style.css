@@ -244,9 +244,6 @@ ol{padding-left:22px}
 .pickField button{color:var(--green);position:absolute;right:1px;top:1px;bottom:1px;width:33px;padding:0;border-radius:0 8px 8px 0}
 .pickField button:hover{background:#edf2ea}
 .pickField button svg{width:18px;height:18px}
-.extra{grid-column:1/-1;margin-top:-3px;font-size:13px;color:var(--muted)}
-.extra summary{cursor:pointer;width:fit-content;padding:2px 0}
-.extra input{color:var(--ink)}
 #picker{width:470px}
 .tagInput,.tagStrip{display:flex;align-items:center;gap:8px}
 .tagInput #customChoice{margin:0;min-width:0;flex:1}
@@ -291,7 +288,6 @@ dialog{max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contai
  .pickField button{width:38px;background:#f1f5ef}
  .pickField input:not([type]){padding-right:41px}
  .beanGrid{gap:11px}
- .extra summary{padding:5px 0}
  .pair{grid-template-columns:minmax(0,1fr) minmax(166px,1.25fr)}
  .pair label,.dateHead{height:28px;line-height:28px}
  #dateStyle{height:28px}
