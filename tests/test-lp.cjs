@@ -250,9 +250,11 @@ async function run(test){
    assert.match(record,test==='batch unknown'?/第 2 张结果未知，未启动 1 张/:/已应答 1 \/ 2 块/);
    assert.match(record,/写入完成，等待设备应答/);
    const count=commands.length;
-   await el.print.onclick();assert(el.reviewDialog.open);el.reviewLater.onclick();
-   assert.equal(store.size,1);await el.print.onclick();el.reviewDone.onclick();
-   assert.equal(store.size,0);assert.equal(commands.length,count);assert.equal(requests,1);return;
+   assert.equal(el.printText.textContent,'打印 1 张');
+   await el.print.onclick();assert(el.confirmPrint.open);assert(!el.previousResult.hidden);
+   assert.match(el.previousResult.textContent,/上次任务/);
+   el.cancel.onclick();await el.send.onclick();
+   assert.equal(store.size,1);assert.deepEqual(commands.slice(count),[0x11]);assert.equal(requests,2);return;
  }
  if(initial){
    const retried=['recover','silent','busy','no tape','11 then 12','12 then 11'].includes(initial);
@@ -316,7 +318,7 @@ async function run(test){
  if(batch){
    const count=op=>commands.filter(x=>x===op).length;
    assert.equal(el.copies.value,'1');assert(el.stopBatch.hidden&&!el.save.hidden&&!el.copies.disabled);
-   assert.equal(el.printText.textContent,['batch drop','batch commit'].includes(test)?'核对上次打印':'打印 1 张');assert(!gatt.connected);
+   assert.equal(el.printText.textContent,'打印 1 张');assert(!gatt.connected);
    // 设备主动断开时无需再次调用 gatt.disconnect()。
    assert.equal(disconnected,test==='batch drop'?1:2);
    if(['batch drop','batch empty','batch commit'].includes(test)){
@@ -348,7 +350,7 @@ async function run(test){
  }
  assert(commands.filter(x=>x===0x13).length<=1);
  const success=['ok','2 blocks','status fragmented','command fragmented','all replies fragmented','post-write reply','delay buffer','overlap','skip connect','23 byte ack'].includes(test);
- assert.match(el.log.textContent,/任务摘要\n.*豆签 v1\.20/);
+ assert.match(el.log.textContent,/任务摘要\n.*豆签 v1\.21/);
  if(test==='corrupt second ack'){
    assert.match(el.message.textContent,/校验值不匹配/);
    assert.match(el.message.textContent,/已收到 1 \/ 7 个图像包应答/);

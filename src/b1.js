@@ -49,21 +49,34 @@ function niimRows(img){
 class B1Printer extends Printer{
   constructor(...args){
     super(...args);
-    this.buffer=[];this.highRow=-1;
+    this.buffer=[];this.highRow=-1;this.rowPacket=0;
     this.receive=e=>{
-      const v=e.target.value;
+      const v=e.target.value,buffered=this.buffer.length;
       try{
-        this.buffer.push(...new Uint8Array(v.buffer,v.byteOffset,v.byteLength));
+        const part=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
+        // B1 Pro 3.2 在发送点阵时实测有独立的 00 00 00 00 通知。
+        // 仅在帧边界单独处理，不吞掉分片内的零，也不当作任何命令的确认。
+        if(this.rowPacket&&!this.pending&&!buffered&&part.length===4&&part.every(x=>x===0)){
+          this.log("RX  00 00 00 00 · 点阵第 "+this.rowPacket+" 包 · 独立通知");
+          return;
+        }
+        this.buffer.push(...part);
         const q=this.buffer;
         while(q.length>=4){
           if(q[0]===3&&q[1]===85&&q[2]===85&&q[3]===0xc2){q.shift();if(q.length<4)return}
-          if(q[0]!==85||q[1]!==85)throw Error("精臣回包帧头异常");
+          if(q[0]!==85||q[1]!==85){
+            // 只记录帧头，避免把迟到的纸卷 UID、序列号等载荷写进日志。
+            if(this.rowPacket)this.log("RX  点阵第 "+this.rowPacket+" 包 · 通知 "+v.byteLength+
+              " 字节 · 已缓存 "+buffered+" 字节 · 异常帧头 "+hex(q.slice(0,4)));
+            throw Error("精臣回包帧头异常");
+          }
           const length=q[3]+7;
           if(q.length<length)return;
           const b=q.splice(0,length),cmd=b[2],data=b.slice(4,-3);
           if(b[length-1]!==170||b[length-2]!==170||b.slice(2,-2).reduce((x,y)=>x^y,0)!==0)
             throw Error("精臣回包校验失败");
           if(cmd===0xd3&&[2,3].includes(data.length)){
+            this.log("RX  "+hex(b)+" · 行号 "+readBE(data));
             this.highRow=Math.max(this.highRow,readBE(data));continue;
           }
           if(cmd===0x1b){
@@ -73,12 +86,14 @@ class B1Printer extends Printer{
           }else this.log("RX  "+hex(b));
           if(cmd===0xdb||cmd===0)throw Error("精臣打印机报错 0x"+hex([cmd])+" · "+hex(data));
           if(cmd===0xb3){
-            // 0x1001 / 3.2 实测 B3 0B。只解释前四字节，未知扩展位变化时保守停止。
+            // 0x1001 / 3.2 实测 B3 0B。0xE4 后轮询出现 00 01 00 00 00，
+            // 此时仍须等页计数和进度，不以扩展位确认张数。
             this.lastStatus=hex(data);
             if(![4,8,10,11].includes(data.length)||data[2]>100||data[3]>100)
               throw Error("精臣页状态格式异常（0xB3 · "+data.length+" 字节）");
             if(data.length===10&&data[6])throw Error("精臣状态异常 "+data[6]);
-            if(data.length===11&&data.slice(6).some(Boolean))
+            if(data.length===11&&data.slice(6).some((value,i)=>
+              value!==0&&!(this.pending?.expect===0xb3&&i===1&&value===1)))
               throw Error("精臣 0xB3 扩展状态未识别 · "+hex(data.slice(6)));
             // 启动后的查询可以晚于 0x13 返回。只记录该状态，不能代替 0x14 确认纸张。
             if(this.pending?.expect!==0xb3)continue;
@@ -99,7 +114,9 @@ class B1Printer extends Printer{
     const ch=this.notify;
     const sending=ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse?
       ch.writeValueWithoutResponse(bytes):ch.writeValueWithResponse(bytes);
-    await timed(sending,5000,"精臣写入");
+    // 通知解析失败会主动断开 GATT，保留先发生的错误。
+    try{await timed(sending,5000,"精臣写入")}
+    catch(err){throw this.reason||err}
     this.assertLive();
   }
   async ask(cmd,args,expect,ms=4000,onWritten){
@@ -169,7 +186,8 @@ class B1Printer extends Printer{
   }
   async accepted(cmd,args,reply,wait,onWritten){
     const result=await this.ask(cmd,args,reply,wait,onWritten);
-    // 仅这些命令使用单字节确认。握手、型号、心跳、进度分别解码。
+    // B1 Pro 3.2 的尺寸应答实测为 14 02 01 00。仅此命令兼容该完整载荷。
+    if(cmd===0x13&&reply===0x14&&result.length===2&&result[0]===1&&result[1]===0)return;
     if(![0x21,0x23,1,0x13,0xe3,0xf3].includes(cmd)||result.length!==1||result[0]!==1)
       throw Error("精臣未确认指令 0x"+hex([cmd])+"（回复 "+(hex(result)||"空")+"）");
   }
@@ -194,10 +212,17 @@ class B1Printer extends Printer{
     await this.accepted(0x13,[h>>8,h&255,w>>8,w&255,n>>8,n&255,0,0,0,0,0,0,0],0x14);
     for(const [i,row] of job.rows.entries()){
       if(i%40===0)progress("精臣点阵 · "+(i+1)+" / "+job.rows.length+" 包");
+      if(i===0){
+        // 首次写入也可能在等待完成时断开，不能用已确认写入包数代替尝试状态。
+        job.imageAttempted=true;
+        checkpoint(job,"开始发送点阵");
+      }
+      this.rowPacket=i+1;
       await this.write(row);job.sent=i+1;
       await sleep(10);
     }
     this.assertLive();
+    this.rowPacket=0;
     beginCommit(job);
     await this.accepted(0xe3,[1],0xe4,12000,()=>commitWritten(job));
     job.committed=1;

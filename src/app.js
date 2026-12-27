@@ -103,7 +103,6 @@ function sync(){
   $("linkState").textContent=locked?(active?"通信中":"连接中"):active?"已选定 · 未占用":"未连接";
   if(!supported)$("linkState").textContent="蓝牙不可用";
   $("printText").textContent=locked?(active?"请稍候…":"正在连接…"):n?"打印 "+n+" 张":"打印";
-  if(!runningJob)refreshReview();
   syncRoll();
 }
 function canSaveDesign(){
@@ -478,7 +477,7 @@ function failure(e,job=null){
   if(job){
     const done=job.completed||0;
     detail=outcome(job);
-    if(job.started){
+    if(job.started&&(job.profile!=="b1pro"||job.imageAttempted)){
       const packets=job.profile==="supvan"?
         "已收到 "+(job.acknowledged||0)+" / "+job.packets+" 个图像包应答。":
         "已写入 "+(job.sent||0)+" / "+job.rows.length+" 个图像包。";
@@ -543,13 +542,11 @@ $("connect").onclick=async()=>{
 $("byName").onclick=()=>{if(!selected&&!locked&&!$("fallback").hidden)return connect(true)};
 $("print").onclick=async()=>{
   if(locked||pendingJob||!supported)return;
-  if(unresolved(profile)){openReview();return}
   if(document.hidden){message("请回到前台再发起打印。","error");return}
   render();
   if(issue||!readCopies())return;
   if(!selected&&!await connect())return;
   if(!matchesDevice(selected)||document.hidden)return;
-  if(unresolved(profile)){openReview();return}
   // 首次连接可能因为纸卷尺寸变化重排点阵并重置份数。
   const copies=readCopies();
   if(issue||!copies)return;
@@ -576,6 +573,7 @@ $("print").onclick=async()=>{
   $("sendText").textContent="确认打印 "+copies+" 张";
   $("question").textContent=$("sendText").textContent+"？";
   $("spec").textContent=paper.name+" · "+proof.width+" × "+proof.height+" 点 · "+copies+" 张";
+  showPreviousResult();
   const repeat=copies===1?"":isB1()?"全部份数会一次提交，断开蓝牙后仍可能继续打印。":"逐张发送，可点「本张后停止」。";
   $("confirmRoll").hidden=!isB1();
   if(isB1()){
@@ -594,7 +592,6 @@ $("send").onclick=async()=>{
   if(locked||!pendingJob||!$("confirmPrint").open)return;
   const job=pendingJob;
   clearJob();
-  if(unresolved(profile)){sync();openReview();return}
   if(document.hidden){sync();message("页面已转入后台，未启动打印。","error");return}
   if(profile!==job.profile||!matchesDevice(selected)||selected!==job.device){
     failure(Error("所选打印机已改变，请重新选择"));return;

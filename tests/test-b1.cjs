@@ -15,12 +15,21 @@ function rollReply(code='6971501227750',used=1,capacity=230,type=1){
    1,20,used>>8,used&255,type,...(capacity===null?[]:[capacity>>8,capacity&255])]);
 }
 async function run(test){
- const tagged=test.startsWith('roll ')||test==='batch roll';
+ const rowTest=test.startsWith('row ');
+ const tagged=test.startsWith('roll ')||test==='batch roll'||test.startsWith('size ack')||rowTest;
  const size=({'40x30':'40x30','custom':'37x33','maximum':'50x350'})[test]||(tagged?'40x30':test.endsWith('tall')?'50x70':'50x30');
  const [W,H]=({'40x30':[472,354],'37x33':[437,390],'50x30':[576,354],'50x70':[576,827],'50x350':[576,4134]})[size];
  const el={},hist=[],handlers={},pageEvents={};
  const status11=Buffer.from('5555B30B000064000C1B0000000000CBAAAA','hex');
- const delayed=['B3 before 14','40x30','no 14','split B3','batch B3'].includes(test);
+ // 40 × 30 mm 单张实机回包。进度先报 100%，再变为 4%，直到最后一帧页数才变成 1。
+ const replay=test==='row zeros';
+ const reports=[
+   '5555b30b000064000b40000100000096aaaa','5555b30b000064000b40000100000096aaaa',
+   '5555b30b000004000b410001000000f7aaaa','5555b30b00002c000ba6000100000038aaaa',
+   '5555b30b000055000c020001000000e2aaaa',...Array(3).fill('5555b30b000064000c1a0001000000cbaaaa'),
+   '5555b30b000164000c1a0000000000cbaaaa'
+ ];
+ const delayed=['B3 before 14','40x30','no 14','split B3','batch B3'].includes(test)||test.startsWith('size ack')||rowTest;
  const batch=test.startsWith('batch'),copies=test==='batch 99'?99:batch?3:1;
  let pages=0,clock=0;
  const make=(id)=>{
@@ -82,6 +91,18 @@ async function run(test){
      }
      reply=send(0xb3,[0,pages,finished?100:0,finished?100:0]);
      if(finished&&delayed)reply=send(0xb3,[0,pages,100,100,12,27,0,0,0,0,0]);
+     if(finished&&replay){
+       reply=Buffer.from(reports.shift(),'hex');
+       pages=reply.readUInt16BE(4);
+     }
+     if(finished&&test.startsWith('poll ')&&hist.filter(cmd=>cmd===0xa3).length===2){
+       pages=0;
+       reply=Buffer.from('5555b30b000000000b400001000000f2aaaa','hex');
+       if(test==='poll unknown')reply=send(0xb3,[0,0,0,0,11,64,0,2,0,0,0]);
+       if(test==='poll error')reply=send(0xb3,[0,0,0,0,11,64,1,1,0,0,0]);
+       if(test==='poll timeout')clock+=26000;
+     }
+     if(!finished&&test==='B3 early flag')reply=send(0xb3,[0,0,0,0,11,64,0,1,0,0,0]);
      if(test==='B3 invalid progress')reply=send(0xb3,[0,0,101,0,12,27,0,0,0,0,0]);
      if(test==='B3 unknown length')reply=send(0xb3,[0,0,100,0,0]);
      if(test==='B3 error')reply=send(0xb3,[0,0,100,0,12,27,1,0,0,0,0]);
@@ -90,8 +111,20 @@ async function run(test){
    else if(c===0x13){
      assert.equal(data.readUInt16BE(0),H);assert.equal(data.readUInt16BE(2),W);assert.equal(data.readUInt16BE(4),copies);assert.equal(data.length,13);
      reply=send(test==='printer error'?0xdb:0x14,[1]);
-     // v3.2 实机日志止于 B3。后续 14、图像接收、末页及结束回包均为模拟。
-     if(delayed){
+     // 回放 40 × 30 mm 实机应答，使用测试豆单生成点阵。
+     if(test.startsWith('size ack')||rowTest){
+       assert.equal(b.toString('hex'),'5555130d016201d8000100000000000000a5aaaa');
+       const status=replay?status11:Buffer.from('5555b30b000000000c1b0000000000afaaaa','hex');
+       reply=Buffer.from('55551402010017aaaa','hex');
+       if(test==='size ack negative')reply=send(0x14,[0,0]);
+       if(test==='size ack flag')reply=send(0x14,[1,1]);
+       if(test==='size ack long')reply=send(0x14,[1,0,0]);
+       if(test==='size ack corrupt')reply[6]^=1;
+       if(test==='size ack split'){
+         rx(Buffer.concat([status,reply.subarray(0,5)]));reply=reply.subarray(5);
+       }else if(test==='size ack coalesced')reply=Buffer.concat([status,reply]);
+       else rx(status);
+     }else if(delayed){
        if(test==='no 14'){rx(status11);return}
        if(test==='split B3'){rx(status11.subarray(0,7));reply=Buffer.concat([status11.subarray(7),reply])}
        else rx(status11);
@@ -100,19 +133,41 @@ async function run(test){
    else if(c===0x84||c===0x85){
     if(test==='disconnect'){gatt.connected=false;handlers.gattserverdisconnected();return}
     assert.equal(data.readUInt16BE(0),got);
+    // 实机先报告行号 149，传图过程中另有一条独立四零通知。其余异常为模拟注入。
+    if(rowTest&&got>=150&&!writer.injected){
+      writer.injected=true;
+      rx(Buffer.from('5555d30300950144aaaa','hex'));
+      const report=send(0xd3,[0,150]);
+      if(test==='row split zeros'){
+        const status=send(0xb3,[0,0,0,0,12,27,0,0,0,0,0]);
+        rx(status.subarray(0,4));rx(status.subarray(4,8));rx(status.subarray(8));rx(report);
+      }else if(replay)rx(Buffer.alloc(4));
+      else{
+        if(test==='row corrupt'){report[6]^=1;rx(report)}
+        if(test==='row error')rx(send(0xdb,[1]));
+        if(test==='row garbage')rx(Buffer.concat([Buffer.from([9,8,7,6]),report]));
+        if(test==='row unexpected ack')rx(Buffer.concat([Buffer.from([3]),send(0xe4,[1])]));
+        if(test==='row joined zeros')rx(Buffer.concat([Buffer.alloc(4),report]));
+        if(test==='row excess zeros')rx(Buffer.alloc(5));
+        throw Error('GATT Server is disconnected');
+      }
+    }
     const solid=c===0x85,line=solid?data.subarray(6):new Uint8Array(Math.ceil(W/8)),num=solid?data[5]:data[2];
     assert.equal(line.length,Math.ceil(W/8));
     const bitstring=[...line].map(x=>x.toString(2).padStart(8,'0')).join('');
     if(solid)assert.equal(data.readUInt16LE(3),bitstring.split('1').length-1);
     assert(!bitstring.slice(W).includes("1"));pixels.push(bitstring.slice(0,W).repeat(num));got+=num;return;
    }else if(c===0xe3){assert.equal(got,H);finished=true;
-     reply=Buffer.concat([send(0xd3,[...[(H-1)>>8,(H-1)&255]]),send(0xe4,[1])]);
+     if(replay){rx(Buffer.from('5555d303016101b1aaaa','hex'));reply=send(0xe4,[1])}
+     else reply=Buffer.concat([send(0xd3,[(H-1)>>8,(H-1)&255]),send(0xe4,[1])]);
    }else if(c===0xf3){assert(finished);assert.equal(pages,copies);reply=send(0xf4,[1])}
    else throw Error('unexpected '+c);
    if(test==='hidden before'&&c===35)env.document.hidden=true;
    if(test==='unknown start'&&c===1)reply=send(2,[0xff]);
    if(test==='unknown end'&&c===0xf3)reply=send(0xf4,[2]);
    if(test==='end extra byte'&&c===0xf3)reply=send(0xf4,[1,1]);
+   if(test==='prefixed page ack'&&c===0xe3)reply=Buffer.concat([Buffer.from([3]),send(0xe4,[1])]);
+   if(test==='zeros during commit'&&c===0xe3){rx(Buffer.alloc(4));return}
    if(test==='wrong page ack'&&c===0xe3)reply=send(0xe4,[2]);
    if(test==='short rows'&&c===0xe3)reply=Buffer.concat([send(0xd3,[0,61]),send(0xe4,[1])]);
    if(test==='no rows report'&&c===0xe3)reply=send(0xe4,[1]);
@@ -178,7 +233,12 @@ async function run(test){
  if(['roll capacity absent','roll short','roll no reply','roll invalid'].includes(test))assert.match(el.rollTitle.textContent,/余量未知/);
  if(test==='switch'){el.lpSwitch.onclick();assert.equal(el.preview.width,440);assert.equal(el.linkState.textContent,'未连接');return}
  if(batch){el.copies.value=String(copies);el.copies.oninput();assert.equal(el.printText.textContent,'打印 '+copies+' 张')}
+ if(test==='size ack'){
+   vm.runInContext('pendingLocal.set(profile,{model:profile,id:"old",copies:1,paper:"40 × 30 mm",detail:"old"});sync()',env);
+   assert.equal(el.printText.textContent,'打印 1 张');
+ }
  await el.print.onclick();assert(el.confirmPrint.open,[el.message.textContent,el.warning.textContent,el.log.textContent].join("\n"));assert.equal(el.proof.height,H);assert.equal(opens,1);
+ assert.equal(el.previousResult.hidden,test!=='size ack');
  if(test==='roll low'){assert.match(el.confirmRoll.textContent,/剩余 0 张/);assert.match(el.confirmRoll.textContent,/不足/);el.cancel.onclick();return}
  if(batch){
    assert.equal(el.sendText.textContent,'确认打印 '+copies+' 张');
@@ -188,24 +248,62 @@ async function run(test){
  const result=el.send.onclick();assert(el.lpSwitch.disabled);await el.send.onclick();await result;
  assert.equal(opens,2);assert(!gatt.connected);assert(hist.filter(c=>c===1).length<=1);
  assert.equal(el.copies.value,'1');assert(!el.copies.disabled);
+ const previous=vm.runInContext('unresolved(profile)',env);
+ assert.equal(el.printText.textContent,'打印 1 张');
+ if(test==='size ack')assert(!previous);
+ if(test.startsWith('poll ')){
+   assert.equal(hist.filter(c=>c===0xe3).length,1);
+   if(test==='poll flag')assert.equal(hist.filter(c=>c===0xa3).length,3);
+   else{
+     assert(previous);assert.equal(el.message.dataset.state,'error');assert(!hist.includes(0xf3));
+     assert.match(el.message.textContent,test==='poll timeout'?/未确认打印页数/:/扩展状态未识别/);return;
+   }
+ }
+ if(rowTest){
+   assert.match(el.log.textContent,/行号 149/);
+   if(test==='row split zeros'||replay){
+     assert.match(el.log.textContent,replay?/行号 353/:/行号 150/);
+     assert.equal(el.log.textContent.includes('独立通知'),replay);
+     if(replay){
+       assert.equal(reports.length,0);assert(!previous);
+       assert.deepEqual(hist.slice(hist.indexOf(0xe3)),[0xe3,...Array(9).fill(0xa3),0xf3]);
+     }
+   }
+   else{
+     assert(previous);assert.equal(el.message.dataset.state,'error');
+     assert.match(el.message.textContent,test==='row corrupt'?/回包校验失败/:test==='row error'?/打印机报错 0xDB/:/回包帧头异常/);
+     assert.doesNotMatch(el.message.textContent,/GATT Server/);
+     if(test==='row garbage')assert.match(el.log.textContent,/异常帧头 09 08 07 06/);
+     assert(!hist.includes(0xe3));assert(!hist.includes(0xf3));return;
+   }
+ }
+ if(test==='prefixed page ack'||test==='zeros during commit'){
+   assert.match(el.message.textContent,/回包帧头异常/);assert(!hist.includes(0xf3));return;
+ }
+ if(['size ack negative','size ack flag','size ack long','size ack corrupt'].includes(test)){
+   assert.equal(el.message.dataset.state,'error');assert(!previous);
+   assert.match(el.message.textContent,/图像尚未发送/);
+   assert(!hist.some(c=>[0x84,0x85,0xe3].includes(c)));return;
+ }
  if(['roll swap','roll lost','roll timeout after','roll became low'].includes(test)){
-   assert.equal(el.message.dataset.state,'error');assert(el.reviewNotice.hidden);assert.match(el.message.textContent,/未启动/);
+   assert.equal(el.message.dataset.state,'error');assert(!previous);assert.match(el.message.textContent,/未启动/);
    assert(!hist.some(c=>[0x21,0x23,1,0x13,0x84,0x85,0xe3].includes(c)));return;
  }
  if(test==='roll match'||test==='roll split')assert.match(el.rollTitle.textContent,/剩余 228 张/);
  if(test==='batch roll')assert.match(el.rollTitle.textContent,/剩余 226 张/);
  if(test==='no 14'||test.startsWith('B3 ')&&!delayed){
-   assert.equal(el.message.dataset.state,'error');assert(!el.reviewNotice.hidden);
+   assert.equal(el.message.dataset.state,'error');assert(!previous);
    assert.equal(got,0);assert(!hist.includes(0xe3));
    if(test==='no 14')assert.match(el.message.textContent,/0x13.*超时/);
    return;
  }
  if(test==='hidden before'){
-   assert(!hist.includes(1));assert(el.reviewNotice.hidden);assert.match(el.message.textContent,/后台/);return;
+   assert(!hist.includes(1));assert(!previous);assert.match(el.message.textContent,/后台/);return;
  }
  if(['unknown start','unknown end','end extra byte','wrong page ack','short rows','zero progress'].includes(test)){
-   assert.equal(el.message.dataset.state,'error');assert(!el.reviewNotice.hidden);assert.match(el.message.textContent,/未知/);
-   if(test==='unknown start')assert(!hist.includes(0x13));
+   assert.equal(el.message.dataset.state,'error');
+   if(test==='unknown start'){assert(!hist.includes(0x13));assert(!previous);assert.match(el.message.textContent,/图像尚未发送/)}
+   else{assert(previous);assert.match(el.message.textContent,/未知/)}
    if(test==='short rows')assert.match(el.log.textContent,/最高行号 61/);
    if(test==='zero progress')assert.equal(hist.filter(c=>c===0xa3).length,4);
    return;
@@ -226,6 +324,7 @@ async function run(test){
    assert(el.message.textContent.includes("已确认 "+copies+" 张"),el.message.textContent);
  }
  if(test==='swap'||test==='printer error'||test==='disconnect'||test==='refused'){
+   assert.equal(!!previous,test==='disconnect');
    assert.equal(el.message.dataset.state,'error');assert(!hist.includes(0xe3));if(test==='swap')assert(!hist.includes(0x21));return
  }
  assert.equal(el.message.dataset.state,'ok',el.log.textContent);
@@ -234,7 +333,10 @@ async function run(test){
  const recovered=pixels.join('');assert.equal(recovered.length,d.length/4);
  for(let i=0;i<recovered.length;i++)assert.equal(+recovered[i],d[i*4]===0?1:0);
 }
-(async()=>{for(const t of ['roll match','roll unknown','roll swap','roll refresh','roll mismatch','roll low','roll became low','roll lost','roll split','roll short','roll no reply','roll timeout after','roll invalid','roll checksum','roll partial','roll unsupported','roll capacity absent','batch roll',
+(async()=>{for(const t of ['size ack','size ack split','size ack coalesced','size ack negative','size ack flag','size ack long','size ack corrupt',
+ 'row split zeros','row zeros','row corrupt','row error','row garbage','row unexpected ack','row joined zeros','row excess zeros','prefixed page ack','zeros during commit',
+ 'poll flag','poll unknown','poll error','poll timeout','B3 early flag',
+ 'roll match','roll unknown','roll swap','roll refresh','roll mismatch','roll low','roll became low','roll lost','roll split','roll short','roll no reply','roll timeout after','roll invalid','roll checksum','roll partial','roll unsupported','roll capacity absent','batch roll',
  'B3 before 14','40x30','split B3','no 14','batch B3','B3 invalid progress','B3 unknown length','B3 error','B3 bad checksum','custom','maximum',
  'chooser','B1','bad protocol','bad crc','timeout','open','paper','new firmware','switch','cancel','swap','refused','printer error','disconnect','card','tall','fragmented','batch','batch tall','batch 99','batch slow','batch stall','batch drop','batch excess','batch back',
  'hidden before','unknown start','unknown end','end extra byte','wrong page ack','short rows','no rows report','zero progress']){

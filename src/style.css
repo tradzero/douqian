@@ -469,9 +469,8 @@ button.cardProof:hover{background:#dbe6da}
 .inlineBar .quiet{flex:none;color:inherit;font-weight:650;padding:4px;text-decoration:underline;text-underline-offset:3px}
 .inlineBar.attention,#feedback[data-state=error]{background:#fff4de;color:#853f1a}
 #feedback[data-state=error]{border:1px solid #efd4b5}
-#reviewNotice{font-weight:600}
+#previousResult{font-size:13px;line-height:1.5}
 #undoBar{margin:0 0 12px;background:#eaf2ea}
-#reviewDetail{white-space:pre-line}
 #stockDefault{grid-column:1/-1;justify-self:start;color:var(--green);background:#ebf2eb}
 .paperButtons{margin-top:20px;display:grid;gap:10px}
 #tape[aria-disabled=false]{cursor:zoom-in}
@@ -488,9 +487,8 @@ body:has(#runBar:not([hidden])){padding-bottom:90px}
 #env b{overflow-wrap:anywhere}
 @media(max-width:780px){
  .inlineBar{font-size:12px;padding:6px 9px}
- .mat:has(#feedback:not([hidden])):has(#reviewNotice:not([hidden])){position:relative;top:auto}
  #zoomOpen{bottom:-3px;right:0}
  #zoomDialog{padding:16px}
- #reviewDialog .buttons button,#flavors .buttons button{padding:0 7px}
+ #flavors .buttons button{padding:0 7px}
 }
 @media(max-width:370px){#zoomOpen svg{width:15px;height:15px}}

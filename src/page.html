@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#fffefa">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
-<title>豆签 · 咖啡豆标签设计 双机试用版 v1.20 β</title>
+<title>豆签 · 咖啡豆标签设计 双机试用版 v1.21 β</title>
 <style>
 /* STYLE */
 
@@ -35,7 +35,7 @@
  <div class="shell top">
   <div class="brand">
    <svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><rect width="48" height="48" rx="15" fill="#174e3f"/><g transform="rotate(34 24 24)" fill="#fbf9ee"><path d="M25 6C8 5 5 34 23 42c6-16-10-17 2-36Z"/><path d="M28 7c-10 16 6 19-2 35C45 40 43 10 28 7Z"/></g><path d="M9 9v8M5 13h8" stroke="#f2bd74" stroke-width="1.8"/></svg>
-   <h1>豆签</h1><span>Bean Press</span><small>v1.20 β</small>
+   <h1>豆签</h1><span>Bean Press</span><small>v1.21 β</small>
   </div>
   <div class="connection">
    <div class="machine"><b id="deviceName">硕方 LP5125BT Plus</b><span id="linkState">未连接</span></div>
@@ -167,7 +167,6 @@
      <button id="rollRemember" class="outline" hidden></button>
     </section>
     <div id="feedback" class="inlineBar" hidden><span id="quickMessage"></span><button class="quiet" id="jumpLog">查看日志</button></div>
-    <div class="inlineBar attention" id="reviewNotice" hidden><span id="reviewText"></span><button class="quiet" id="reviewOpen">核对出纸</button></div>
     <div id="previewWarning" class="inlineBar attention" hidden></div>
     <div id="paperStatus" class="inlineBar attention" hidden></div>
     <div class="center">
@@ -264,11 +263,6 @@
  </section>
 </main>
 <div id="runBar" hidden><span id="runProgress" role="status"></span><button id="quickStop" class="outline" hidden>本张后停止</button></div>
-<dialog id="reviewDialog" aria-labelledby="reviewTitle">
- <h2 id="reviewTitle">请先核对上次出纸</h2>
- <p id="reviewDetail"></p>
- <div class="buttons"><button id="reviewLater" class="outline" autofocus>稍后核对</button><button id="reviewDone" class="primary">已核对实物</button></div>
-</dialog>
 <dialog id="stockDialog" aria-labelledby="stockHeading">
  <form id="stockForm">
   <h2 id="stockHeading">自定义间隙纸</h2>
@@ -398,6 +392,7 @@
  <p id="target"></p>
  <div class="proof"><canvas id="proof" width="440" height="64" aria-label="即将发送的黑白点阵"></canvas></div>
  <p id="spec"></p>
+ <p id="previousResult" class="inlineBar attention" hidden></p>
  <p id="confirmRoll" hidden></p>
  <p class="tip" id="paperHint">请确认已装好 12 mm 标签带。蓝牙打印处于试用阶段，异常时会停止发送，不会自动重打。</p>
  <div class="buttons"><button class="outline" id="cancel" autofocus>返回编辑</button><button id="send" class="primary"><svg><use href="#i-print"/></svg><span id="sendText">确认打印 1 张</span></button></div>
@@ -426,10 +421,10 @@
   <li>硕方按 8 点/mm 排版。精臣按 300 dpi 排版，输出宽度最多 576 点。间隙纸可自定义宽 20–50 mm、高 8–350 mm。宽度横跨打印头，高度沿走纸方向。实际出纸和边距以机器为准。PNG 只包含黑白点阵。</li>
   <li>用加减按钮或直接输入份数，核对预览和张数后确认。打印期间保持页面在前台。任务结束后份数回到 1 张，另存 HTML 不会保存份数。</li>
   <li>硕方逐张提交，可点「本张后停止」。页面切到后台会停止启动后续张。精臣一次提交全部份数，断开蓝牙后仍可能继续打印。两种机型都请保持页面在前台。</li>
-  <li>如果上次结果未知，请先清点实物，再点「核对出纸」。核对不会打印。待核对提醒按本机浏览器与机型保存，存储不可用时仅在当前页面保留。蓝牙自检可查看版本和设备尾号。</li>
+  <li>打印结束后请核对实际出纸。上次结果不确定时，打印确认页会提醒你留意已出纸的张数。程序不会自动重打。</li>
  </ol>
  <p>搜不到时，检查 Chrome 的蓝牙权限和打印机的休眠状态。若硕方传输中止后仍停在「蓝牙打印中」，请按一次机身【取消】键。先检查是否已出纸，待设备空闲再重新连接。页面不会续传或自动重打。</p>
- <p class="tip">硕方 LP0034B 旧版有 55 mm 单张提交并回到空闲的记录。新版和精臣 B1 Pro 仍待实机试印。设计内容只在本地处理，刷新会清空未保存的编辑和详细日志。</p>
+ <p class="tip">精臣 B1 Pro 已在 40 × 30 mm 间隙纸上验证单张提交、页数确认和任务结束。更换纸型后建议先试一张。设计内容只在本地处理，刷新会清空未保存的编辑和详细日志。</p>
 </dialog>
 <script>
 /* PROTOCOL */
