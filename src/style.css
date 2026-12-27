@@ -153,15 +153,17 @@ canvas{display:block;max-width:100%;height:auto}
 .matfoot span{display:flex;align-items:center;gap:6px}
 .matfoot svg{width:17px;height:17px}
 .matfoot span+span:before{content:"";width:12px;height:12px;border:1px solid #688273;border-radius:50%;background:linear-gradient(90deg,#335a48 50%,#fff 50%);box-sizing:border-box}
-.controls{padding:21px 27px 24px}
-.length{gap:22px;padding-bottom:19px;border-bottom:1px solid #e5e8e1}
+.controls{padding:20px 27px 24px}
+.layoutPicker{padding:18px 27px 0;background:var(--paper)}
+#toSettings,#toPreview{display:none}
+.length{gap:22px}
 .length label{white-space:nowrap}
 input[type=range]{min-width:0;flex:1;height:5px;margin:0;background:linear-gradient(to right,var(--green) var(--fill),#e0e4dd var(--fill));appearance:none;border-radius:20px;cursor:pointer;accent-color:var(--green)}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:17px;height:17px;border-radius:50%;background:var(--green);border:2px solid var(--paper);box-shadow:0 0 0 1px var(--green),0 1px 3px #133e2d42}
 .stepper{display:flex;align-items:center;border:1px solid #d7ded5;border-radius:9px;height:36px;font-size:14px;font-weight:550;font-variant-numeric:tabular-nums}
 .stepper button{padding:0;width:34px;height:100%;font-size:19px;font-weight:400;color:var(--green);border-radius:8px}
 output{text-align:center;min-width:62px}
-.layouttitle{margin:17px 0 10px}
+.layouttitle{margin:0 0 10px}
 .layouttitle.between{display:flex}
 .layouttitle .useTitle{color:var(--green)}
 #layouts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
@@ -205,10 +207,34 @@ ol{padding-left:22px}
 .buttons{margin-top:22px;gap:12px}
 .buttons>*{flex:1}
 #pngFile{display:block;max-width:100%;height:auto;image-rendering:pixelated;margin:18px auto;border:1px solid var(--line)}
-.proof{background:white;margin:19px auto 12px;box-shadow:0 2px 10px #23392e18;display:flex;align-items:center;max-width:100%}
+.proof{background:white;box-shadow:0 3px 9px #23392e20;display:flex;align-items:center;max-width:100%}
+#confirmPrint{width:min(484px,94vw);max-height:94dvh;padding:0;overflow:hidden}
+#confirmPrint[open]{display:flex;flex-direction:column}
+.confirmBody{min-height:0;overflow:auto;overscroll-behavior:contain;padding:22px 22px 0}
+.proofTop{gap:8px;color:var(--green)}
+#question{outline:none;white-space:nowrap}
+#spec{font-size:14px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.proofMat{display:flex;align-items:center;justify-content:center;padding:18px 14px;margin:16px 0;background:#e6ede5;border-radius:12px}
+.printDestination{display:flex;align-items:center;gap:12px;line-height:1.45}
+.printDestination svg{flex:none;width:23px;height:23px;stroke:var(--green);stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.printDestination strong{display:block;font-size:15px}
+#target{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#paperHint{font-size:13px;line-height:1.6}
+#confirmPrint .buttons{flex:none;margin:0;padding:18px 22px 22px}
+#confirmPrint .buttons button{min-height:46px}
+#confirmPrint #send{flex:1.6}
+#confirmRoll{font-size:13px;line-height:1.5}
+#confirmRoll[data-warn=true]{background:#fff4de;padding:7px 10px;border-radius:9px}
+@media(max-width:480px),(max-height:630px){
+ .confirmBody{padding:16px 16px 0}
+ .proofMat{padding:13px 10px;margin:12px 0}
+ #confirmPrint .buttons{padding:14px 16px 16px;gap:8px}
+ #confirmPrint .buttons button{padding:0 6px}
+ #spec{font-size:13px}
+}
 @media(max-width:980px){
  .shell{width:94%}.workspace{gap:16px;grid-template-columns:305px minmax(0,1fr)}
- .editor,.controls,.mat{padding-left:19px;padding-right:19px}
+ .editor,.controls,.mat,.layoutPicker{padding-left:19px;padding-right:19px}
  #layouts{gap:8px}#layouts button{padding-left:4px;padding-right:4px}#scale{width:94%}
 }
 @media(max-width:780px){
@@ -221,7 +247,7 @@ ol{padding-left:22px}
  .editor .between{margin-bottom:11px}fieldset{gap:11px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  .editor fieldset>div{min-width:0}.pair{grid-column:1/-1;gap:11px}.mark{padding-top:11px}
  label,.layouttitle{font-size:13px}input:not([type]){height:40px;margin-top:4px;font-size:14px}#bean{font-size:15px}
- .length{gap:14px;padding-bottom:13px}.stepper button{width:28px}.stepper output{min-width:56px}
+ .length{gap:14px}.stepper button{width:28px}.stepper output{min-width:56px}
  .line{flex-direction:column;align-items:stretch;gap:8px}.tools{justify-content:flex-end}
  h2{font-size:16px}#diagnosis{padding:16px}
 }
@@ -492,3 +518,37 @@ body:has(#runBar:not([hidden])){padding-bottom:90px}
  #flavors .buttons button{padding:0 7px}
 }
 @media(max-width:370px){#zoomOpen svg{width:15px;height:15px}}
+
+/* 小屏把版式放在预览旁，让切换时能看到整张标签。 */
+@media(max-width:780px){
+ .layoutPicker{order:-1;display:flex;align-items:center;gap:10px;margin-top:-5px;border:1px solid var(--line);border-radius:12px;padding:5px 10px 5px 5px}
+ .layouttitle{order:1;flex:none;margin:0}
+ .layouttitle>b,.layouttitle .auto,#layouts canvas,#layouts button[aria-pressed=true]:before,#layouts button[aria-pressed=true]:after{display:none}
+ .layouttitle .useTitle{font-size:13px;min-height:39px;gap:5px;white-space:nowrap}
+ #layouts{flex:1;min-width:0;gap:2px}
+ #layouts button{min-height:40px;padding:5px 0;background:none;border:0;font-size:13px;border-radius:8px}
+ #layouts button[aria-pressed=true]{background:#e3eee5;color:var(--green);box-shadow:none;font-weight:650}
+ #toSettings,#toPreview{display:inline-flex;min-height:34px;color:var(--green);font:550 12px/18px -apple-system,"PingFang SC",sans-serif;gap:3px}
+ #toSettings{position:absolute;bottom:-3px;left:0;padding-inline:0}
+ #toSettings svg{width:13px}
+ #toPreview{padding:0 4px;margin-left:5px}
+ #toPreview svg{width:14px}
+ .measure{min-height:28px;display:flex;align-items:center}
+ #zoomOpen{min-height:34px}
+ #printSettings,#previewPanel{scroll-margin-top:8px}
+ html:has(.cardScale){scroll-padding-top:0}
+}
+@media(max-width:350px){
+ .layoutPicker{gap:6px;padding-right:6px}
+ #layouts button,.layouttitle .useTitle{font-size:12px}
+ #toPreview{font-size:11px;margin-left:2px}
+ #toPreview svg{display:none}
+ #send svg{display:none}
+}
+.estateField{grid-column:1/-1}
+#splitEstate{margin-top:5px;min-height:32px;color:var(--green);background:#ebf2eb;padding-inline:10px}
+@media(max-width:780px){
+ .copyRow label{display:inline}
+ .copyRow>div:first-child{line-height:1.3}
+ .copyRow #toPreview{min-height:32px}
+}

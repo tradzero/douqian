@@ -214,7 +214,8 @@ async function run(test){
  if(probe)assert.equal(el.sendText.textContent,"确认打印 2 张");
  if(batch){
    assert(el.copies.disabled&&el.copiesPlus.disabled&&el.copiesMinus.disabled);
-   assert.equal(el.question.textContent,"确认打印 3 张？");
+   assert.equal(el.printModel.textContent,"硕方 LP5125BT Plus");
+   assert.match(el.spec.textContent,/× 12 mm · 3 张$/);
    assert.equal(el.sendText.textContent,"确认打印 3 张");
    assert.match(el.spec.textContent,/3 张/);assert.match(el.paperHint.textContent,/逐张/);
    if(test==='batch cancel'){
@@ -350,7 +351,7 @@ async function run(test){
  }
  assert(commands.filter(x=>x===0x13).length<=1);
  const success=['ok','2 blocks','status fragmented','command fragmented','all replies fragmented','post-write reply','delay buffer','overlap','skip connect','23 byte ack'].includes(test);
- assert.match(el.log.textContent,/任务摘要\n.*豆签 v1\.21/);
+ assert.match(el.log.textContent,/任务摘要\n.*豆签 v1\.22/);
  if(test==='corrupt second ack'){
    assert.match(el.message.textContent,/校验值不匹配/);
    assert.match(el.message.textContent,/已收到 1 \/ 7 个图像包应答/);

@@ -1,7 +1,7 @@
 // 只处理用户主动粘贴的文本。原文、预览和标签都在本地。
 const sheetFields=[
  ["brand","品牌","品牌名|烘焙商|厂牌|brand|roaster"],
- ["name","豆名","咖啡豆|咖啡豆名称|咖啡豆名|名称|咖啡名称|品名|庄园|bean|name"],
+ ["name","豆名","咖啡豆|咖啡豆名称|咖啡豆名|名称|咖啡名称|品名|bean|name"],
  ["country","国家","产地|产国|原产国|产区|产地国家|country|origin"],
  ["process","处理方式","处理法|处理|工艺|process|processing"],
  ["roast","烘焙程度","烘焙度|焙度|烘焙深度|roast|roast level"],
@@ -10,7 +10,8 @@ const sheetFields=[
  ["altitude","海拔","海拔高度|高度|altitude|elevation"],
  ["notes","风味","风味描述|风味备注|风味笔记|风味特点|风味标签|口感|风味调性|notes|tasting notes|flavo[u]?rs?"],
  ["weight","重量","净重|净含量|克重|weight|net weight"],
- ["origin","备注","补充副标题|说明|remark|remarks"]
+ ["origin","备注","补充副标题|说明|remark|remarks"],
+ ["estate","庄园","庄园名|农场|estate|farm"]
 ].map(([key,label,alias])=>({key,label,match:new RegExp("^(?:"+label+"|"+alias+")$","i")}));
 function sheetRows(raw){
   let text=raw.replace(/^\uFEFF/,"").replace(/\r\n?|\u2028|\u2029/g,"\n").trim();
@@ -26,7 +27,7 @@ function sheetRows(raw){
   if(used.length>=2&&used.every((s,i)=>Number(s.match(prefix)?.[1])===i+1)){
     for(let i=0;i<rows.length;i++)rows[i]=rows[i].replace(prefix,"").trim();
   }
-  if(rows.length>9&&rows.length<=11&&(!rows[9]||rows[9]==="-"||formatWeight(rows[9])))return rows;
+  if(rows.length>9&&rows.length<=sheetFields.length&&(!rows[9]||rows[9]==="-"||formatWeight(rows[9])))return rows;
   return rows.length>9&&used.length===9?rows.filter(Boolean):rows;
 }
 function checkBeanDate(value){
@@ -51,7 +52,7 @@ function parseBeanSheet(raw){
   const data=Object.fromEntries(sheetFields.map(f=>[f.key,""]));
   const seen=new Set();
   if(!labeled&&(parts.length<9||parts.length>sheetFields.length)){
-    return fail("读到 "+parts.length+" 行。请按顺序填 9 行，末尾可加重量和备注，缺项用「-」占位。带字段名时每行都要写明字段。");
+    return fail("读到 "+parts.length+" 行。请按顺序填 9 行，末尾可加重量、备注和庄园，缺项用「-」占位。带字段名时每行都要写明字段。");
   }
   for(const [i,p] of (labeled?nonempty:parts).entries()){
     const key=p.key||sheetFields[i].key;
@@ -60,8 +61,12 @@ function parseBeanSheet(raw){
     seen.add(key);
     data[key]=/^(?:[-—–]+|无|暂无|未提供|n\/a)$/i.test(p.value)?"":p.value;
   }
+  // 旧豆单可能只用「庄园」作豆名。
+  if(!seen.has("name")&&data.estate){data.name=data.estate;data.estate=""}
   if(!data.name)return fail("缺少豆名，请检查原文。");
   const rawData={...data};
+  const pair=!data.estate&&estateName(data.name,data.country);
+  if(pair){data.name=pair.bean;data.estate=pair.estate}
   const d=data.roasted.replace(/^烘焙(?:日期|日|于|与|时间)?\s*[:：]?\s*/,"").trim();
   const unknown=/^(?:[?？]+|未知|不详|日期未知|未知日期|unknown)$/i.test(d);
   if(d&&!unknown&&!checkBeanDate(d))return fail("烘焙日期无效。可用 12/16、2026-12-16 或「未知」，不打印日期请填「-」。");
@@ -76,8 +81,8 @@ function parseBeanSheet(raw){
     data.weight=formatWeight(data.weight);
     if(!data.weight)return fail("重量请填正数，如 20、12.5g 或 1kg。缺项用「-」占位。");
   }
-  const {brand,name,country,process,roast,roasted,variety,altitude,notes,weight,origin}=data;
-  const fields={bean:name,country,variety,altitude:altitude.replace(/ m$/,""),origin,weight,process,roast,roasted,notes,brand,icon:!brand,branded:!!brand,useTitle:false,logo:null};
+  const {brand,name,country,process,roast,roasted,variety,altitude,notes,weight,origin,estate}=data;
+  const fields={bean:name,country,estate,variety,altitude:altitude.replace(/ m$/,""),origin,weight,process,roast,roasted,notes,brand,icon:!brand,branded:!!brand,useTitle:false,logo:null};
   const normalized=sheetFields.filter(({key})=>data[key]!==rawData[key]).map(({label})=>label);
   return {data,labeled,fields,item:composeFields(fields),normalized};
 }
@@ -104,7 +109,7 @@ function updatePaste(){
   const item=result.item;
   const count=Object.values(result.data).filter(Boolean).length;
   $("pasteCount").textContent=count+" / "+sheetFields.length+" 项";
-  const names={bean:"豆名",country:"国家",variety:"品种",altitude:"海拔",roast:"烘焙程度",roasted:"烘焙日期",notes:"风味",origin:"备注",weight:"重量"};
+  const names={bean:"豆名",country:"国家",estate:"庄园",variety:"品种",altitude:"海拔",roast:"烘焙程度",roasted:"烘焙日期",notes:"风味",origin:"备注",weight:"重量"};
   for(const k of fieldKeys){
     const max=$(k).maxLength;
     if(max>0&&result.fields[k].length>max){

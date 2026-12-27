@@ -3,9 +3,9 @@ const $=id=>document.getElementById(id);
 // 交互前保留空白界面。导出时只将表单值和版式写进模板，避免带入运行中的通信状态。
 const portableTemplate=document.documentElement?.cloneNode(true);
 const originalDesign=$("bootNote").dataset.design?JSON.parse($("bootNote").dataset.design):null;
-const keys=["bean","origin","process","roast","roasted","notes"];
+const keys=["bean","estate","origin","process","roast","roasted","notes"];
 const fieldKeys=[...keys,"country","variety","altitude","weight"];
-const tagFields=["country","variety","process","brandName","notes"];
+const tagFields=["country","estate","variety","process","brandName","notes"];
 function beanScope(){
   return location.protocol==="file:"?location.pathname:new URL("./",location.href).pathname;
 }
@@ -138,8 +138,19 @@ function dateText(item){
   const on=item.dateStyle==="on"&&item.roasted!=="未知";
   return (on?"烘焙于 ":"烘焙日期：")+item.roasted;
 }
+// 老豆卡有时用连续空格把庄园和豆名撑成两行。只在有独立豆名时拆分。
+function estateName(bean,country){
+  let name=bean.trim();
+  if(country&&name.startsWith(country))name=name.slice(country.length).trim();
+  const pair=name.match(/^(.+?庄园)\s*([\p{L}\p{N}"“「『《].*)$/u);
+  return pair?{estate:pair[1],bean:pair[2]}:null;
+}
 function composeFields(fields){
-  const {country,bean,useTitle,variety,altitude,origin}=fields;
+  const {country,useTitle,variety,altitude,origin}=fields;
+  const prefixPair=!useTitle&&estateName(fields.bean,country);
+  const inferred=prefixPair&&(!fields.estate||prefixPair.estate===fields.estate)?prefixPair:null;
+  const estate=fields.estate||inferred?.estate||"";
+  const bean=inferred?.bean||fields.bean;
   const prefix=country&&bean&&!useTitle&&!bean.startsWith(country)?country+" ":"";
   const title=prefix+bean;
   const varietyText=splitVariety(variety).join("/"),height=formatAltitude(altitude)||altitude;
@@ -156,7 +167,8 @@ function composeFields(fields){
     process:label("处理法",fields.process),roast:label("烘焙程度",fields.roast),notes:label("风味",fields.notes)
   };
   captions.title=combine([hasCountry?captions.country:"",captions.bean]);
-  return {...fields,bean:title,origin:combine([useTitle?country:"",varietyText,height,origin,weight]),captions};
+  const details={variety:varietyText,altitude:height,remark:origin,weight};
+  return {...fields,bean:title,estate,origin:combine([useTitle?country:"",varietyText,height,origin,weight]),captions,details};
 }
 function readItem(){
   const branded=markMode==="brandMode", useTitle=branded&&$("brandTitle").checked;
@@ -175,7 +187,7 @@ function showLayout(canvas,{w,h},style){
   g.fillStyle="#668077";
   const bar=(x,y,width,height)=>g.fillRect(w*x,h*y,w*width,h*height);
   if(!isB1()&&style===0){
-    bar(.04,.18,.44,.26);bar(.07,.63,.38,.15);bar(.53,.1,.01,.8);
+    bar(.04,.18,.44,.26);bar(.07,.63,.38,.15);
     bar(.6,.2,.32,.17);bar(.58,.58,.36,.17);
   }else{
     if(isB1()&&style===0)bar(.37,.08,.26,.12);
@@ -193,6 +205,7 @@ function render(){
   $("brandOptions").hidden=!item.branded;
   $("frameField").hidden=!item.brand||item.useTitle;
   $("bean").disabled=item.useTitle;
+  $("splitEstate").hidden=!item.estate||!!$("estate").value.trim()||item.useTitle;
   $("replaced").hidden=!item.useTitle;
   $("brandField").hidden=$("brandName").hidden=!!logo&&!item.useTitle;
   $("logoName").hidden=!$("brandName").hidden;
@@ -269,6 +282,15 @@ function render(){
 $("fields").oninput=e=>{
   if($("feedback").dataset.state==="ok")$("feedback").hidden=true;
   if(e?.target!==$("logoFile"))render();
+};
+$("splitEstate").onclick=()=>{
+  if(locked||pendingJob||$("bean").disabled||$("estate").value.trim())return;
+  const pair=estateName($("bean").value,$("country").value.trim());
+  if(!pair)return;
+  captureUndo("拆分庄园");
+  $("estate").value=pair.estate;
+  $("bean").value=pair.bean;
+  render();
 };
 for(const id of markModes)$(id).onclick=()=>{
   markMode=id;render();
@@ -352,6 +374,13 @@ $("stockForm").onsubmit=e=>{
 };
 $("length").oninput=changePaper;
 $("headings").oninput=render;
+function jumpToPanel(id){
+  const panel=$(id);
+  panel.focus({preventScroll:true});
+  panel.scrollIntoView({block:"start"});
+}
+$("toSettings").onclick=()=>jumpToPanel("printSettings");
+$("toPreview").onclick=()=>jumpToPanel("previewPanel");
 layouts.forEach((b,i)=>b.onclick=()=>{layout=i;render()});
 $("minus").onclick=()=>{$("length").stepDown();changePaper()};
 $("plus").onclick=()=>{$("length").stepUp();changePaper()};
@@ -569,10 +598,10 @@ $("print").onclick=async()=>{
   proof.width=raster.img.width;proof.height=raster.img.height;
   proof.getContext("2d").putImageData(raster.img,0,0);
   proof.parentElement.style.aspectRatio=paper.mm+" / "+paper.tall;
-  proof.parentElement.style.width=isB1()?"min(100%, "+Math.round(230*paper.w/paper.h)+"px)":Math.min(100,item.mm*2)+"%";
+  proof.parentElement.style.width=isB1()?"min(100%, "+Math.round(300*paper.w/paper.h)+"px, "+(36*paper.w/paper.h)+"dvh)":Math.min(100,item.mm*2)+"%";
   $("sendText").textContent="确认打印 "+copies+" 张";
-  $("question").textContent=$("sendText").textContent+"？";
-  $("spec").textContent=paper.name+" · "+proof.width+" × "+proof.height+" 点 · "+copies+" 张";
+  $("spec").textContent=paper.name+" · "+copies+" 张";
+  $("printModel").textContent=printerName();
   showPreviousResult();
   const repeat=copies===1?"":isB1()?"全部份数会一次提交，断开蓝牙后仍可能继续打印。":"逐张发送，可点「本张后停止」。";
   $("confirmRoll").hidden=!isB1();
@@ -581,10 +610,11 @@ $("print").onclick=async()=>{
     $("confirmRoll").dataset.warn=String(low||!rollStock(currentRoll));
     $("confirmRoll").textContent=(rollStock(currentRoll)?"纸卷尺寸已匹配":"尺寸未识别，请手动核对")+" · "+rollCount(currentRoll)+(low?"。"+lowPaperText:"");
   }
-  $("paperHint").textContent=(isB1()?"请确认已安装 "+paper.name+" 黑白间隙纸，浓度 3。开始前会复查纸卷。":"请确认已装好 12 mm 标签带。首张开始前若首次查询或设备检查无回复，最多重连复查一次。")+repeat+"异常时不会自动重打。";
+  $("paperHint").textContent=(isB1()?"黑白间隙纸，浓度 3。打印前将复查纸卷。":"请装好 12 mm 标签带。首次检查超时可重连复查一次。")+repeat+"异常时不会自动重打。";
   $("target").textContent=selected.name.trim();
   sync();
   $("confirmPrint").showModal();
+  $("confirmBody").scrollTop=0;
 };
 $("cancel").onclick=()=>{clearJob();sync()};
 $("confirmPrint").oncancel=()=>{pendingJob=null;sync()};

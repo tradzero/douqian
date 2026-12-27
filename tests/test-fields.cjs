@@ -135,23 +135,82 @@ for(const size of ['40x30','50x30','50x70']){
   env.setStock(size);
   for(const row of all('weight-'+size)){
     assert(!row.overflow&&row.minHeight>=12,row.text);
-    const info=row.drawn.filter(([s])=>/^(品种|海拔|处理法|烘焙程度|备注|重量)：/.test(s));
-    assert.equal(new Set(info.map(([,size])=>size)).size,1,JSON.stringify(info));
-    for(const word of ['品种：SL28/SL34','海拔：1000/1300 m','处理法：水洗','烘焙程度：浅烘','备注：混装','重量：20g','风味：'])assert(row.text.includes(word),row.text);
+    const sizes=new Map(row.drawn),flavor='李子　黄糖　绿茶';
+    for(const word of ['品种|SL28/SL34','海拔|1000/1300 m','处理法|水洗','烘焙程度|浅烘','备注|混装','重量|20g','风味|'+flavor])assert(row.text.includes(word),row.text);
+    const details=['SL28/SL34','1000/1300 m','水洗','浅烘'].map(s=>sizes.get(s));
+    assert(sizes.get('卡马文迪')>sizes.get(flavor)&&sizes.get(flavor)>Math.max(...details),row.text);
+    assert(Math.max(sizes.get('混装'),sizes.get('20g'))<Math.min(...details),row.text);
+    assert(row.text.indexOf(flavor)<row.text.indexOf('品种')&&row.text.indexOf('备注')>row.text.indexOf('浅烘'));
+    assert.doesNotMatch(row.text,/·|品种：|重量：/);
   }
 }
 env.setStock('40x30');el.headings.checked=false;
 const compact=sample('',0).text;
-assert(compact.includes('20g')&&compact.includes('混装')&&!compact.includes('重量：'));
+assert(compact.includes('20g')&&compact.includes('混装')&&!/重量|备注|风味|海拔|品种/.test(compact));
+el.headings.checked=true;
+const longRemark='混装，手冲温度 92 度';
+paste([...nine,'250g',longRemark]);
+for(let i=0;i<3;i++){
+  const row=sample('',i);
+  assert(!row.overflow&&row.minHeight>=12,row.text);
+  for(const text of [longRemark,'250g','1000/1300 m','SL28/SL34','12/16'])assert(row.text.includes(text),row.text);
+  assert(row.text.indexOf('250g')<row.text.indexOf(longRemark));
+}
+paste([...nine,'20','混装']);
 el.headings.checked=true;el.weight.value='abc';el.fields.oninput();assert(el.save.disabled&&el.print.disabled);
 paste(nine);assert.equal(el.weight.value,'');assert.equal(el.origin.value,'');assert(!sample('',0).text.includes('重量'));
 el.weightPick.onclick();el.presets.children.find(b=>b.textContent==='20g').onclick();
 assert.equal(el.weight.value,'20g');el.lpSwitch.onclick();
 for(let i=0;i<3;i++)assert(sample('',i).text.includes('20g'));
+paste([...nine,'20','混装']);
+for(const i of [0,2]){
+  const r=sample('',i);
+  assert(!r.overflow&&r.minHeight>=8,r.text);
+  for(const text of ['SL28/SL34','1000/1300 m','混装','20g'])assert(r.text.includes(text),r.text);
+}
+paste(nine);
 console.log('PASS optional weight, remarks, legacy paste, presets and B1 headings');
+const estateSheet=[...nine,'20','混装','山谷庄园'];
+const labeledEstate=env.parseBeanSheet('庄园：山谷庄园\n豆名：卡马文迪\n国家：肯尼亚');
+assert.equal(labeledEstate.fields.estate,'山谷庄园');
+assert.equal(labeledEstate.fields.bean,'卡马文迪');
+assert.equal(env.parseBeanSheet('庄园：旧名称').fields.bean,'旧名称');
+assert(env.parseBeanSheet('豆名：豆子\n庄园：甲\n庄园：乙').error);
+assert.equal(env.estateName('纯净庄园',''),null);
+for(const space of ['',' ','                     ']){
+  const sheet=[...nine];sheet[1]='山谷庄园'+space+'卡马文迪';
+  paste(sheet);assert.equal(el.estate.value,'山谷庄园');assert.equal(el.bean.value,'卡马文迪');
+}
+paste(estateSheet);
+assert.equal(el.estate.value,'山谷庄园');assert.equal(el.origin.value,'混装');
+assert.equal(vm.runInContext('captureDesign().values.estate',env),'山谷庄园');
+for(const model of [el.lpSwitch,el.b1Switch]){
+  model.onclick();
+  for(const mode of [true,false]){
+    el.headings.checked=mode;
+    for(let i=0;i<3;i++){
+      const row=sample('',i),text=row.text.replace(/[| ]/g,'');
+      assert(!row.overflow&&row.minHeight>=(model===el.lpSwitch?8:12),row.text);
+      for(const word of ['肯尼亚','山谷庄园','卡马文迪','SL28/SL34','1000/1300m','20g','混装'])assert(text.includes(word),row.text);
+      assert.equal(text.split('山谷庄园').length,2);
+      if(model===el.b1Switch)assert.deepEqual([...row.titleLines],['卡马文迪']);
+    }
+  }
+}
+el.headings.checked=true;el.estate.value='';el.bean.value='山谷庄园            卡马文迪';el.fields.oninput();
+assert(!el.splitEstate.hidden);assert.equal(el.estate.value,'');
+const oldProof=el.preview.toDataURL();
+el.splitEstate.onclick();assert.equal(el.estate.value,'山谷庄园');assert.equal(el.bean.value,'卡马文迪');
+assert.equal(el.preview.toDataURL(),oldProof);assert(el.splitEstate.hidden);
+paste(nine);assert.equal(el.estate.value,'');el.lpSwitch.onclick();
+console.log('PASS separate estate, legacy names, 12-line import, both printers and split preview');
 env.location={protocol:'file:',pathname:'/local/bean.html'};
 const store=new Map();
 env.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+el.estatePick.onclick();el.customChoice.value='山谷庄园';el.customChoice.oninput();el.saveTag.onclick();
+assert.deepEqual(el.estateTags.children.map(b=>b.textContent),['山谷庄园']);
+el.pickerDone.onclick();assert.equal(el.estate.value,'山谷庄园');
+el.estate.value='';el.estateTags.children[0].onclick();assert.equal(el.estate.value,'山谷庄园');
 el.varietyPick.onclick();
 el.customChoice.value='SL28 / SL34、sl28';el.customChoice.oninput();el.saveTag.onclick();
 assert.deepEqual(el.varietyTags.children.map(b=>b.textContent),['SL28','SL34']);

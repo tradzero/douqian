@@ -159,6 +159,7 @@ const pickLists={
   variety:["品种","SL28 SL34 瑰夏 铁皮卡 波旁 卡杜拉 卡杜艾 原生种 74110 74112 74158 帕卡马拉 爪哇 粉红波旁 卡斯蒂略 卡蒂姆 Ruiru11 Batian"],
   process:["处理法","水洗 日晒 蜜处理 厌氧水洗 厌氧日晒 湿刨 半水洗 双重厌氧 发酵水洗 红蜜 黄蜜 黑蜜 白蜜 酒桶发酵 二氧化碳浸渍红酒日晒 氮气浸渍厌氧日晒后水洗干燥"],
   brandName:["品牌",""],
+  estate:["庄园",""],
   roast:["烘焙程度","极浅烘 浅烘 中浅烘 中烘 中深烘 深烘 极深烘"]
 };
 const picker=$("picker"),choice=$("customChoice"),options=$("presets");

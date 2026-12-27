@@ -113,7 +113,8 @@ function paint(canvas, item, layout) {
   g.textBaseline="alphabetic";
   let minHeight=Infinity,overflow=false,problemText="";
   const pad=Math.max(6,Math.round(w*.025));
-  const title=item.bean;
+  const estateCountry=item.estate&&!item.useTitle&&item.country&&item.bean.startsWith(item.country+" ");
+  const title=estateCountry?item.bean.slice(item.country.length+1):item.bean;
   const subtitle=item.origin;
   const meta=[item.process,item.roast].filter(Boolean).join(" · ");
   const date=dateText(item);
@@ -128,7 +129,7 @@ function paint(canvas, item, layout) {
   const join=(parts,sep=" · ")=>parts.filter(Boolean).join(sep);
   const roastDate=join([item.roast,date]);
   const cap=item.headings===false?null:item.captions;
-  const fullMeta=cap&&join([cap.process,cap.roast]);
+  const fullMeta=cap&&join([cap.process,cap.roast],"  ");
   const fullRoastDate=cap&&join([cap.roast,date]);
   function type(size,weight=600,space=0){
     g.font=weight+" "+size+"px "+face;
@@ -173,7 +174,7 @@ function paint(canvas, item, layout) {
     return box&&box.th>=12?full:raw;
   }
   function displayTitle(width,h,limit){
-    if(!cap||item.useTitle)return titleLines;
+    if(!cap||item.useTitle||item.estate)return titleLines;
     const names=titleLines.length===1?[cap.title]:
       titleLines[0]===item.country&&title===titleLines.join(" ")?[cap.country,cap.bean]:null;
     if(!names)return titleLines;
@@ -250,6 +251,10 @@ function paint(canvas, item, layout) {
     }else if(item.icon)drawBean(g,x+symbol/2,32,invert?symbol*.83:symbol);
   }
   function planTitle(area){
+    if(item.estate){
+      titleLines=[join([estateCountry?item.country:"",item.estate]," "),title];
+      return;
+    }
     // 品牌替换豆名时也能换行。普通短标题保留原来的位置和字距。
     if(item.country&&!item.useTitle&&title.startsWith(item.country+" ")){
       const name=title.slice(item.country.length+1);
@@ -268,7 +273,19 @@ function paint(canvas, item, layout) {
     drawMark(x,invert);
     const area=width-iconRoom, left=x+iconRoom;
     planTitle(area);
-    if(extra||titleLines.length>1){
+    // 64 点标签上，备注和重量挤小了整行时才拆成第三行。
+    const d=item.details;
+    const primary=d&&join([item.useTitle?item.country:"",d.variety,d.altitude],"  ");
+    const secondary=d&&join([d.remark,d.weight],"  ");
+    const separate=primary&&secondary&&!extra&&
+      smallest([subtitle],area,16,600,18)<12&&smallest([primary],area,13,600,16)>=9&&
+      smallest([secondary],area,12,600,14)>=10;
+    if(separate){
+      if(titleLines.length===2)stack(titleLines,left,invert?7:4,area,invert?23:26,700,15);
+      else line(title,left,invert?7:4,area,23,700,25,1,true);
+      line(primary,left,invert?31:32,area,13,600,16);
+      line(labelled(secondary,cap&&join([cap.remark,cap.weight],"  "),area,12,14),left,invert?46:48,area,12,600,14);
+    }else if(extra||titleLines.length>1){
       const bottom=[subtitle,extra].filter(Boolean);
       const room=invert?50:56, top=(64-room)/2;
       const small=titleLines.length+bottom.length===4?12:invert?13:15;
@@ -288,13 +305,13 @@ function paint(canvas, item, layout) {
   if(layout===1) {
     drawMark(pad,false);
     const left=pad+iconRoom, area=w-pad-left;
-    const detail=join([subtitle,meta,date],"  /  ");
+    const detail=join([subtitle,meta,date],"   ");
     planTitle(area);
     const cramped=detail&&smallest([detail],area,item.notes?13:17,600,item.notes?15:19)<11.8;
     // 居中版可用两行放置完整字段，避免第一行过满而第二行只有一个风味。
     let detailed=null;
     if(cap&&titleLines.length===1&&detail){
-      const row=(...parts)=>join(parts," / ");
+      const row=(...parts)=>join(parts,"   ");
       const groups=[
         [row(cap.origin,fullMeta,date),cap.notes],
         [row(cap.origin,date),row(fullMeta,cap.notes)],
@@ -411,7 +428,7 @@ function paint(canvas, item, layout) {
         values=[item.process,item.roast,item.notes].filter(Boolean);
         labels=[cap.process,cap.roast,cap.notes];
       }else if(smallest([fullMeta],right())<12){
-        labels[0]=join(["处理："+item.process,"烘焙："+item.roast]);
+        labels[0]=join(["处理："+item.process,"烘焙："+item.roast],"  ");
       }
     }
     if(stamp) {
@@ -419,7 +436,6 @@ function paint(canvas, item, layout) {
       nameBlock(edge+5,split-edge-10,true,extra);
     } else {
       nameBlock(edge,split-edge-(info.length?gap:0),false,extra);
-      if(info.length)g.fillRect(split-1,7,2,50);
     }
     rows(values,split+gap,right(),labels);
   }

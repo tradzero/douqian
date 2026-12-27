@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#fffefa">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
-<title>豆签 · 咖啡豆标签设计 双机试用版 v1.21 β</title>
+<title>豆签 · 咖啡豆标签设计 双机试用版 v1.22 β</title>
 <style>
 /* STYLE */
 
@@ -35,7 +35,7 @@
  <div class="shell top">
   <div class="brand">
    <svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><rect width="48" height="48" rx="15" fill="#174e3f"/><g transform="rotate(34 24 24)" fill="#fbf9ee"><path d="M25 6C8 5 5 34 23 42c6-16-10-17 2-36Z"/><path d="M28 7c-10 16 6 19-2 35C45 40 43 10 28 7Z"/></g><path d="M9 9v8M5 13h8" stroke="#f2bd74" stroke-width="1.8"/></svg>
-   <h1>豆签</h1><span>Bean Press</span><small>v1.21 β</small>
+   <h1>豆签</h1><span>Bean Press</span><small>v1.22 β</small>
   </div>
   <div class="connection">
    <div class="machine"><b id="deviceName">硕方 LP5125BT Plus</b><span id="linkState">未连接</span></div>
@@ -71,13 +71,19 @@
       <div class="tagStrip" id="countryTags" hidden></div>
      </div>
      <label>咖啡豆名称<small id="replaced" hidden>已替换</small><input id="bean" value="" placeholder="输入豆名" maxlength="32" autocomplete="off" required></label>
+     <div class="estateField">
+      <label for="estate">庄园<small>选填</small></label>
+      <div class="pickField"><input id="estate" value="" maxlength="48" placeholder="如 克里夫顿庄园" autocomplete="off"><button id="estatePick" aria-label="选择庄园" aria-haspopup="dialog" type="button"><svg><use href="#i-chev"/></svg></button></div>
+      <button class="quiet" id="splitEstate" type="button" hidden>从豆名拆出庄园</button>
+      <div class="tagStrip" id="estateTags" hidden></div>
+     </div>
      <div>
       <label for="variety">品种<small>可多选</small></label>
       <div class="pickField"><input id="variety" value="" maxlength="64" placeholder="如 SL28" autocomplete="off"><button id="varietyPick" aria-label="选择品种" aria-haspopup="dialog" type="button"><svg><use href="#i-chev"/></svg></button></div>
       <div class="tagStrip" id="varietyTags" hidden></div>
      </div>
      <label>海拔<small>米</small><input id="altitude" value="" maxlength="28" placeholder="1650 或 1000/1300" autocomplete="off"></label>
-     <label>备注<small>选填</small><input id="origin" value="" placeholder="产区、庄园或混装" maxlength="42" autocomplete="off"></label>
+     <label>备注<small>选填</small><input id="origin" value="" placeholder="产区或混装" maxlength="42" autocomplete="off"></label>
      <div>
       <label for="weight">重量<small>选填</small></label>
       <div class="pickField"><input id="weight" value="" inputmode="decimal" maxlength="16" placeholder="克，如 20" autocomplete="off"><button id="weightPick" aria-label="选择重量" aria-haspopup="dialog" type="button"><svg><use href="#i-chev"/></svg></button></div>
@@ -150,7 +156,7 @@
    </fieldset>
   </section>
   <section class="panel output">
-   <div class="mat">
+   <div class="mat" id="previewPanel" tabindex="-1">
     <div class="between previewBar">
      <div class="previewTitle"><h2><svg><use href="#i-eye"/></svg>实时预览</h2><span class="dots" id="dimensions">440 × 64 点</span></div>
      <div class="cardTools">
@@ -173,12 +179,20 @@
      <div id="scale">
       <div class="tape" id="tape"><canvas id="preview" width="440" height="64" role="img" aria-label="黑白打印点阵"></canvas><span id="emptyLabel">填写豆名或载入豆卡</span></div>
       <div id="ticks" aria-hidden="true"></div>
-      <div class="measure"><span id="measure">55 mm</span><button id="zoomOpen" class="quiet" aria-label="放大预览" aria-haspopup="dialog" hidden><svg><use href="#i-expand"/></svg>放大</button></div>
+      <div class="measure"><button class="quiet" id="toSettings">打印设置<svg><use href="#i-chev"/></svg></button><span id="measure">55 mm</span><button id="zoomOpen" class="quiet" aria-label="放大预览" aria-haspopup="dialog" hidden><svg><use href="#i-expand"/></svg>放大</button></div>
      </div>
     </div>
     <div class="matfoot"><span><svg><use href="#i-ruler"/></svg><b id="mediaName">12 mm 标签带</b></span><span>黑白点阵</span></div>
    </div>
-   <div class="controls">
+   <div class="layoutPicker">
+    <div class="layouttitle between"><b>标签版式</b><label class="useTitle" title="空间足够时添加字段名，优先保留内容和可读性"><input type="checkbox" id="headings" aria-label="自动加抬头" checked><span><span class="auto">自动加</span>抬头</span></label></div>
+    <div id="layouts" role="group" aria-label="标签版式">
+     <button aria-pressed="true"><canvas width="440" height="64" aria-hidden="true"></canvas><span>经典双栏</span></button>
+     <button aria-pressed="false"><canvas width="440" height="64" aria-hidden="true"></canvas><span>居中标题</span></button>
+     <button aria-pressed="false"><canvas width="440" height="64" aria-hidden="true"></canvas><span>反白印章</span></button>
+    </div>
+   </div>
+   <div class="controls" id="printSettings" tabindex="-1">
     <div class="stock" id="stockRow" hidden>
      <label for="stock">间隙纸</label>
      <select id="stock" aria-label="间隙标签纸尺寸">
@@ -216,16 +230,10 @@
      <input id="length" type="range" min="30" max="100" step="1" value="55">
      <div class="stepper"><button id="minus" aria-label="缩短 1 毫米">−</button><output id="millis" for="length">55 mm</output><button id="plus" aria-label="加长 1 毫米">+</button></div>
     </div>
-    <div class="layouttitle between">标签版式<label class="useTitle" title="空间足够时添加字段名，优先保留内容和可读性"><input type="checkbox" id="headings" checked>自动加抬头</label></div>
-    <div id="layouts" role="group" aria-label="标签版式">
-     <button aria-pressed="true"><canvas width="440" height="64" aria-hidden="true"></canvas><span>经典双栏</span></button>
-     <button aria-pressed="false"><canvas width="440" height="64" aria-hidden="true"></canvas><span>居中标题</span></button>
-     <button aria-pressed="false"><canvas width="440" height="64" aria-hidden="true"></canvas><span>反白印章</span></button>
-    </div>
     <small id="wrapInfo" hidden></small>
     <div id="warning" role="status" hidden></div>
     <div class="between copyRow">
-     <div><label for="copies">打印份数</label><small id="copyHint" role="status">1–99 张 · 仅本次</small></div>
+     <div><label for="copies">打印份数</label><button id="toPreview" class="quiet" aria-label="回到实时预览"><svg><use href="#i-eye"/></svg>看预览</button><small id="copyHint" role="status">1–99 张 · 仅本次</small></div>
      <div class="stepper">
       <button id="copiesMinus" aria-label="减少 1 张">−</button>
       <input id="copies" type="number" inputmode="numeric" autocomplete="off" min="1" max="99" step="1" value="1" aria-describedby="copyHint" required>
@@ -359,7 +367,7 @@
 </dialog>
 <dialog id="pasteDialog" aria-labelledby="pasteHeading">
  <div class="between"><h2 id="pasteHeading">粘贴豆单</h2><button id="pasteClose" class="quiet" aria-label="关闭"><svg><use href="#i-x"/></svg></button></div>
- <p class="tip">每行一项，缺项用「-」占位。原来的 9 行仍可用，风味后可加第 10 行重量和第 11 行备注。也可逐行写「字段名：内容」。日期可填「未知」，海拔可写 &gt;1500 或 1000/1300。</p>
+ <p class="tip">每行一项，缺项用「-」占位。原来的 9 行仍可用，风味后依次选填重量、备注和庄园。也可逐行写「字段名：内容」。日期可填「未知」，海拔可写 &gt;1500 或 1000/1300。</p>
  <div class="importGrid">
   <div>
    <div class="between"><label for="pasteText">豆单原文</label><button id="useExample" class="quiet">试用示例</button></div>
@@ -387,15 +395,24 @@
  <p class="tip">文件包含当前表单、版式和使用中的 Logo，不含粘贴原文、设备信息和通信日志。若微信只能预览，请保存到手机后尝试用安卓 Chrome 打开。</p>
  <div class="buttons"><button class="outline" id="portableBack">返回编辑</button><a id="downloadPage" class="primary" download>下载 HTML</a></div>
 </dialog>
-<dialog id="confirmPrint" aria-labelledby="question">
- <h2 id="question">确认打印 1 张？</h2>
- <p id="target"></p>
- <div class="proof"><canvas id="proof" width="440" height="64" aria-label="即将发送的黑白点阵"></canvas></div>
- <p id="spec"></p>
- <p id="previousResult" class="inlineBar attention" hidden></p>
- <p id="confirmRoll" hidden></p>
- <p class="tip" id="paperHint">请确认已装好 12 mm 标签带。蓝牙打印处于试用阶段，异常时会停止发送，不会自动重打。</p>
- <div class="buttons"><button class="outline" id="cancel" autofocus>返回编辑</button><button id="send" class="primary"><svg><use href="#i-print"/></svg><span id="sendText">确认打印 1 张</span></button></div>
+<dialog id="confirmPrint" aria-labelledby="question" aria-describedby="spec paperHint">
+ <div class="confirmBody" id="confirmBody">
+  <div class="between proofTop">
+   <h2 id="question" tabindex="-1" autofocus>打印预览</h2>
+   <span id="spec"></span>
+  </div>
+  <div class="proofMat">
+   <div class="proof"><canvas id="proof" width="440" height="64" aria-label="即将发送的黑白点阵"></canvas></div>
+  </div>
+  <div class="printDestination">
+   <svg aria-hidden="true"><use href="#i-print"/></svg>
+   <div><strong id="printModel"></strong><span id="target"></span></div>
+  </div>
+  <p id="confirmRoll" hidden></p>
+  <p id="previousResult" class="inlineBar attention" hidden></p>
+  <p class="tip" id="paperHint">请确认已装好 12 mm 标签带。</p>
+ </div>
+ <div class="buttons"><button class="outline" id="cancel">返回编辑</button><button id="send" class="primary"><svg><use href="#i-print"/></svg><span id="sendText">确认打印 1 张</span></button></div>
 </dialog>
 <dialog id="help" aria-labelledby="how">
  <div class="between"><h2 id="how">使用说明</h2><button id="close" aria-label="关闭" class="quiet"><svg><use href="#i-x"/></svg></button></div>
@@ -405,13 +422,13 @@
   <li>点预览或「放大」检查点阵。内容未填完或太密时可存草稿或另存 HTML，调整到能完整显示后再打印。</li>
   <li>载入不同尺寸的精臣豆卡时，可沿用当前纸卷或临时使用豆卡尺寸。只有手动换纸或点「将此纸型设为常用」才会更新常用纸型。换纸后请重新核对份数。</li>
   <li>点「新建豆卡」清空本次编辑，保留豆卡库、常用标签和版式。要试用示例，可在「粘贴豆单」中选择示例。</li>
-  <li>点国家、品种、处理法或品牌右侧的箭头，输入或选择内容后点「存为标签」。下次可直接点输入框下方的标签。品种可多选。在「我的标签」中点 × 并确认即可删除常用标签，当前豆卡和已保存的豆卡都会保留原内容。</li>
-  <li>国家与豆名组成标题，品种与海拔组成副标题，留空的字段会自动跳过。海拔可填 1650、1000/1300 或 1600–1800，自动补上 m。点输入框右侧的箭头选常用项，也能直接打字。</li>
+  <li>点国家、庄园、品种、处理法或品牌右侧的箭头，输入或选择内容后点「存为标签」。下次可直接点输入框下方的标签。品种可多选。在「我的标签」中点 × 并确认即可删除常用标签，当前豆卡和已保存的豆卡都会保留原内容。</li>
+  <li>有庄园时，国家和庄园另起一行。旧豆名如「克里夫顿庄园蓝山一号」会自动分行，点「从豆名拆出庄园」可分开编辑。品种与海拔组成副标题，留空的字段会自动跳过。海拔可填 1650、1000/1300 或 1600–1800，自动补上 m。点输入框右侧的箭头选常用项，也能直接打字。</li>
   <li>点「另存 HTML」即可保存一份带当前设计的独立网页。发给手机时请选择新下载的文件。后续编辑需要再次另存。</li>
   <li>硕方使用 12 mm 标签带，精臣 B1 Pro 试用版仅用于黑白间隙纸。请先选机型和纸张，打开打印机蓝牙，断开与原厂应用或旧标签页的连接。</li>
   <li>可先点「蓝牙自检」检查打开方式。点「连接打印机」后选择自己的 LP0034B 或 B1 开头的设备，精臣会核对型号 0x1001、协议和纸张状态。检查后页面释放连接，只在当前页面记住所选设备。若旧版标签页还显示「已连接」，请先在旧页点「断开连接」。</li>
   <li>在「标签标识」切换咖啡豆、品牌或无标识。硕方把文字品牌放在左侧，精臣放在顶部居中。两台机器都能开关品牌边框。选择 Logo 可替换文字，建议使用浅底深色的 PNG、JPEG 或 WebP 图片。勾选「用品牌名替换豆名」可让品牌名成为主标题，原豆名会保留。</li>
-  <li>精臣默认「居中徽标」。选择「豆名优先」可将国家移到品种前，让豆名独占主标题。切换机型会保留各自的版式。</li>
+  <li>精臣默认「居中徽标」，突出豆名和风味，日期、备注与重量排在底部。「豆名优先」将国家移到品种前，让豆名独占主标题。切换机型会保留各自的版式。</li>
   <li>较长的品牌标识最多排三行。双栏版会优先把烘焙程度移到日期旁，必要时将处理方式分为两到三行，把风味移至豆名下。字高为预估值，建议检查黑白预览。</li>
   <li>点「选风味」，输入风味后点「存为标签」，多个风味用逗号分隔。输入框为空时可点「保存已选」，收藏这张豆卡上的风味。点已选风味只从本张豆卡移除。</li>
   <li>点预览旁的「保存豆卡」保存内容、标识、机型和版式。打开「豆卡库」搜索并载入。修改后可更新原卡或另存新卡。豆卡在本机浏览器保存，不跨设备同步。另存 HTML 只包含当前设计。</li>
