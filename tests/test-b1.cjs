@@ -16,7 +16,8 @@ function rollReply(code='6971501227750',used=1,capacity=230,type=1){
 }
 async function run(test){
  const rowTest=test.startsWith('row ');
- const tagged=test.startsWith('roll ')||test==='batch roll'||test.startsWith('size ack')||rowTest;
+ const double=test.startsWith('double ');
+ const tagged=test.startsWith('roll ')||test==='batch roll'||test.startsWith('size ack')||rowTest||double;
  const size=({'40x30':'40x30','custom':'37x33','maximum':'50x350'})[test]||(tagged?'40x30':test.endsWith('tall')?'50x70':'50x30');
  const [W,H]=({'40x30':[472,354],'37x33':[437,390],'50x30':[576,354],'50x70':[576,827],'50x350':[576,4134]})[size];
  const el={},hist=[],handlers={},pageEvents={};
@@ -29,8 +30,9 @@ async function run(test){
    '5555b30b000055000c020001000000e2aaaa',...Array(3).fill('5555b30b000064000c1a0001000000cbaaaa'),
    '5555b30b000164000c1a0000000000cbaaaa'
  ];
- const delayed=['B3 before 14','40x30','no 14','split B3','batch B3'].includes(test)||test.startsWith('size ack')||rowTest;
- const batch=test.startsWith('batch'),copies=test==='batch 99'?99:batch?3:1;
+ const delayed=['B3 before 14','40x30','no 14','split B3','batch B3'].includes(test)||test.startsWith('size ack')||rowTest||double;
+ const batch=test.startsWith('batch'),copies=double?2:test==='batch 99'?99:batch?3:1;
+ let poll=0;
  let pages=0,clock=0;
  const make=(id)=>{
    const tag=html.match(new RegExp('<[^>]+id="'+id+'"[^>]*>'))?.[0]||'';
@@ -95,6 +97,26 @@ async function run(test){
        reply=Buffer.from(reports.shift(),'hex');
        pages=reply.readUInt16BE(4);
      }
+     if(finished&&double){
+       // 双张实测到第 3 个状态为止。后续通知、页计数及异常为模拟输入。
+       poll++;
+       if(poll<=3){
+         pages=0;
+         reply=Buffer.from(poll===3?'5555b30b000004000b660001000000d0aaaa':'5555b30b000064000b660001000000b0aaaa','hex');
+       }
+       if(poll===3){
+         if(test==='double between')setTimeout(()=>rx(Buffer.alloc(4)),0);
+         if(test==='double resolved'){rx(reply);rx(Buffer.alloc(4));return}
+         if(test==='double during')rx(Buffer.alloc(4));
+         if(test==='double split'){
+           reply=send(0xb3,[0,0,0,0,11,102,0,1,0,0,0]);
+           rx(reply.subarray(0,4));rx(reply.subarray(4,8));reply=reply.subarray(8);
+         }
+         if(test==='double unknown'){rx(Buffer.from([0,0,0,9]));return}
+         if(test==='double joined')reply=Buffer.concat([reply,Buffer.alloc(4)]);
+         if(test==='double timeout'){rx(Buffer.alloc(4));return}
+       }
+     }
      if(finished&&test.startsWith('poll ')&&hist.filter(cmd=>cmd===0xa3).length===2){
        pages=0;
        reply=Buffer.from('5555b30b000000000b400001000000f2aaaa','hex');
@@ -112,9 +134,9 @@ async function run(test){
      assert.equal(data.readUInt16BE(0),H);assert.equal(data.readUInt16BE(2),W);assert.equal(data.readUInt16BE(4),copies);assert.equal(data.length,13);
      reply=send(test==='printer error'?0xdb:0x14,[1]);
      // 回放 40 × 30 mm 实机应答，使用测试豆单生成点阵。
-     if(test.startsWith('size ack')||rowTest){
-       assert.equal(b.toString('hex'),'5555130d016201d8000100000000000000a5aaaa');
-       const status=replay?status11:Buffer.from('5555b30b000000000c1b0000000000afaaaa','hex');
+     if(test.startsWith('size ack')||rowTest||double){
+       assert.equal(b.toString('hex'),double?'5555130d016201d8000200000000000000a6aaaa':'5555130d016201d8000100000000000000a5aaaa');
+       const status=replay||double?status11:Buffer.from('5555b30b000000000c1b0000000000afaaaa','hex');
        reply=Buffer.from('55551402010017aaaa','hex');
        if(test==='size ack negative')reply=send(0x14,[0,0]);
        if(test==='size ack flag')reply=send(0x14,[1,1]);
@@ -168,6 +190,7 @@ async function run(test){
    if(test==='end extra byte'&&c===0xf3)reply=send(0xf4,[1,1]);
    if(test==='prefixed page ack'&&c===0xe3)reply=Buffer.concat([Buffer.from([3]),send(0xe4,[1])]);
    if(test==='zeros during commit'&&c===0xe3){rx(Buffer.alloc(4));return}
+   if(test==='double end'&&c===0xf3){rx(Buffer.alloc(4));return}
    if(test==='wrong page ack'&&c===0xe3)reply=send(0xe4,[2]);
    if(test==='short rows'&&c===0xe3)reply=Buffer.concat([send(0xd3,[0,61]),send(0xe4,[1])]);
    if(test==='no rows report'&&c===0xe3)reply=send(0xe4,[1]);
@@ -232,7 +255,7 @@ async function run(test){
  }
  if(['roll capacity absent','roll short','roll no reply','roll invalid'].includes(test))assert.match(el.rollTitle.textContent,/余量未知/);
  if(test==='switch'){el.lpSwitch.onclick();assert.equal(el.preview.width,440);assert.equal(el.linkState.textContent,'未连接');return}
- if(batch){el.copies.value=String(copies);el.copies.oninput();assert.equal(el.printText.textContent,'打印 '+copies+' 张')}
+ if(batch||double){el.copies.value=String(copies);el.copies.oninput();assert.equal(el.printText.textContent,'打印 '+copies+' 张')}
  if(test==='size ack'){
    vm.runInContext('pendingLocal.set(profile,{model:profile,id:"old",copies:1,paper:"40 × 30 mm",detail:"old"});sync()',env);
    assert.equal(el.printText.textContent,'打印 1 张');
@@ -251,6 +274,19 @@ async function run(test){
  const previous=vm.runInContext('unresolved(profile)',env);
  assert.equal(el.printText.textContent,'打印 1 张');
  if(test==='size ack')assert(!previous);
+ if(double){
+   assert.equal(hist.filter(c=>c===0xe3).length,1);
+   if(['double during','double between','double resolved','double split'].includes(test)){
+     assert.equal(poll,5);assert(!previous);assert.match(el.message.textContent,/已确认 2 张/);
+     assert.equal(el.log.textContent.includes('页数轮询 · 独立通知'),test!=='double split');
+   }else{
+     assert(previous);assert.equal(el.message.dataset.state,'error');
+     assert.equal(hist.includes(0xf3),test==='double end');
+     assert.match(el.message.textContent,test==='double timeout'?/0xA3.*超时/:/回包帧头异常/);
+     if(test==='double unknown')assert.match(el.log.textContent,/页数轮询.*等待 0xB3.*异常帧头 00 00 00 09/);
+     return;
+   }
+ }
  if(test.startsWith('poll ')){
    assert.equal(hist.filter(c=>c===0xe3).length,1);
    if(test==='poll flag')assert.equal(hist.filter(c=>c===0xa3).length,3);
@@ -334,6 +370,7 @@ async function run(test){
  for(let i=0;i<recovered.length;i++)assert.equal(+recovered[i],d[i*4]===0?1:0);
 }
 (async()=>{for(const t of ['size ack','size ack split','size ack coalesced','size ack negative','size ack flag','size ack long','size ack corrupt',
+ 'double during','double between','double resolved','double split','double unknown','double joined','double timeout','double end',
  'row split zeros','row zeros','row corrupt','row error','row garbage','row unexpected ack','row joined zeros','row excess zeros','prefixed page ack','zeros during commit',
  'poll flag','poll unknown','poll error','poll timeout','B3 early flag',
  'roll match','roll unknown','roll swap','roll refresh','roll mismatch','roll low','roll became low','roll lost','roll split','roll short','roll no reply','roll timeout after','roll invalid','roll checksum','roll partial','roll unsupported','roll capacity absent','batch roll',

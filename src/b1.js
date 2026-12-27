@@ -49,15 +49,17 @@ function niimRows(img){
 class B1Printer extends Printer{
   constructor(...args){
     super(...args);
-    this.buffer=[];this.highRow=-1;this.rowPacket=0;
+    this.buffer=[];this.highRow=-1;this.rowPacket=0;this.polling=false;
     this.receive=e=>{
       const v=e.target.value,buffered=this.buffer.length;
       try{
         const part=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
-        // B1 Pro 3.2 在发送点阵时实测有独立的 00 00 00 00 通知。
-        // 仅在帧边界单独处理，不吞掉分片内的零，也不当作任何命令的确认。
-        if(this.rowPacket&&!this.pending&&!buffered&&part.length===4&&part.every(x=>x===0)){
-          this.log("RX  00 00 00 00 · 点阵第 "+this.rowPacket+" 包 · 独立通知");
+        // 独立的四零通知可能落在传图或提交后的页数轮询期间。
+        // 不动残帧、待答命令和超时，尤其不能代替任何一条确认。
+        const phase=this.rowPacket?"点阵第 "+this.rowPacket+" 包":this.polling?"页数轮询":"";
+        const waiting=this.pending?.expect;
+        if(phase&&(!this.pending||this.polling&&waiting===0xb3)&&!buffered&&part.length===4&&part.every(x=>x===0)){
+          this.log("RX  00 00 00 00 · "+phase+" · 独立通知");
           return;
         }
         this.buffer.push(...part);
@@ -66,8 +68,9 @@ class B1Printer extends Printer{
           if(q[0]===3&&q[1]===85&&q[2]===85&&q[3]===0xc2){q.shift();if(q.length<4)return}
           if(q[0]!==85||q[1]!==85){
             // 只记录帧头，避免把迟到的纸卷 UID、序列号等载荷写进日志。
-            if(this.rowPacket)this.log("RX  点阵第 "+this.rowPacket+" 包 · 通知 "+v.byteLength+
-              " 字节 · 已缓存 "+buffered+" 字节 · 异常帧头 "+hex(q.slice(0,4)));
+            this.log("RX  "+(phase||"指令通信")+" · "+(waiting?"等待 0x"+hex([waiting]):"无待答命令")+
+              " · 通知 "+v.byteLength+" 字节 · 已缓存 "+buffered+" 字节 · 异常帧头 "+
+              (phase?hex(q.slice(0,4)):"已省略"));
             throw Error("精臣回包帧头异常");
           }
           const length=q[3]+7;
@@ -226,6 +229,7 @@ class B1Printer extends Printer{
     beginCommit(job);
     await this.accepted(0xe3,[1],0xe4,12000,()=>commitWritten(job));
     job.committed=1;
+    this.polling=true;
     checkpoint(job,"整批已提交，等待页数");
     progress("等待 B1 Pro 确认打印页数…");
     let deadline=Date.now()+25000,zeroReports=0;
@@ -248,6 +252,7 @@ class B1Printer extends Printer{
       if(Date.now()>deadline)throw Error("精臣未确认打印页数");
       await sleep(240);
     }
+    this.polling=false;
     checkpoint(job,"等待结束应答 0xF4");
     await this.accepted(0xf3,[1],0xf4,5000);
     if(this.highRow>=0&&this.highRow!==h-1)throw Error("打印机行计数异常，标签可能不完整");
