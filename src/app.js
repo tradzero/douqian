@@ -261,21 +261,20 @@ function render(){
     .filter(([lines])=>lines.length>1).map(([lines,name])=>name+" "+lines.length+" 行"):[];
   $("wrapInfo").hidden=!!issue||!wraps.length;
   $("wrapInfo").textContent=wraps.length?wraps.join(" · ")+" · 最小字高约 "+Math.round(raster.minHeight)+" 点":"";
-  $("warning").hidden=!warning;
-  $("warning").textContent=warning;
   const hint=raster?.problemField||(raster?.problemText?
     "「"+raster.problemText.slice(0,12)+(raster.problemText.length>12?"…":"")+"」":"");
   const layoutWarning=warning&&raster&&!raster.logoBlank&&(raster.overflow||raster.minHeight<(wide?17:12));
   $("previewWarning").textContent=(layoutWarning&&hint?"请检查"+hint+"。":"")+
     (warning||(!raster&&canSaveDesign()?issue:""));
   $("previewWarning").hidden=!$("previewWarning").textContent;
+  $("warning").textContent=$("previewWarning").textContent;
+  $("warning").hidden=$("previewWarning").hidden;
   $("zoomOpen").hidden=!raster;
   $("zoomOpen").disabled=locked;
   $("tape").setAttribute("aria-disabled",String(!raster));
   $("paperStatus").hidden=!!originalDesign||!wide||$("stock").value===preferredStock;
   $("stockDefault").hidden=$("paperStatus").hidden;
   $("paperStatus").textContent=wide?"临时纸型 "+paper.name+" · 常用 "+preferredStock.replace("x"," × ")+" mm":"";
-  syncTagStrips();
   if(activeCard)showCardState();
   sync();
 }

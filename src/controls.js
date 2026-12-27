@@ -131,6 +131,7 @@ function showFlavorGroups(saved){
 $("pickNotes").onclick=()=>{
   if(locked||pendingJob||$("flavors").open)return;
   picking="notes";
+  setTagManagement(false);
   $("flavorEditor").append($("tagEditor"));
   choice.placeholder="如 白桃、桂花、蜜瓜";
   choice.setAttribute("aria-label","输入自定义风味");
@@ -178,13 +179,6 @@ function markChoices(container,selected){
     b.setAttribute("aria-pressed",String(keys.has(tagKey(b.textContent))));
   }
 }
-function syncTagStrips(){
-  for(const key of tagFields){
-    const strip=$(key+"Tags");
-    strip.hidden=!strip.children.length||(key==="brandName"&&$("brandField").hidden);
-    if(!strip.hidden)markChoices(strip,key==="notes"?readNotes():fieldValues(key,$(key).value));
-  }
-}
 function tagStorage(key){return "beanpress:tags:"+key+":"+beanScope()}
 function readTags(key){
   const tags=JSON.parse(localStorage.getItem(tagStorage(key))||"[]");
@@ -201,38 +195,30 @@ function choiceButton(value,action){
   b.type="button";b.textContent=value;b.title=value;b.onclick=action;
   return b;
 }
-function showStrip(key,tags){
-  const strip=$(key+"Tags");
-  strip.replaceChildren();
-  for(const value of tags)strip.append(choiceButton(value,()=>{
-    if(locked||pendingJob)return;
-    if(key==="notes"){setNotes(toggleMulti(readNotes(),value));return}
-    const next=toggleChoice(key,$(key).value,value);
-    if($(key).maxLength>0&&next.length>$(key).maxLength){openPicker(key);choice.value=next;syncChoices();return}
-    $(key).value=next;render();
-  }));
+// 常用标签只在当前选择窗口读取。编辑器中的风味按钮始终代表本张豆卡的内容。
+let savedTagKeys=new Set();
+function setTagManagement(active){
+  $("manageTags").setAttribute("aria-pressed",String(active));
+  $("manageTags").textContent=active?"结束管理":"管理";
+  $("tagSection").dataset.manage=String(active);
 }
-function refreshTags(){
-  for(const key of tagFields){
-    try{showStrip(key,readTags(key))}catch{showStrip(key,[])}
-  }
-  syncTagStrips();
-}
-window.addEventListener("DOMContentLoaded",refreshTags);
+$("manageTags").onclick=()=>setTagManagement($("tagSection").dataset.manage!=="true");
 window.addEventListener("storage",e=>{
-  if(e.key&&!e.key.startsWith("beanpress:tags:"))return;
-  refreshTags();
-  if(picker.open||$("flavors").open)showChoices();
+  if(!picker.open&&!$("flavors").open)return;
+  if(!e.key||e.key===tagStorage(picking))showChoices();
 });
+function saveTagState(values,caption,invalid=false){
+  const saved=values.length>0&&values.every(v=>savedTagKeys.has(tagKey(v)));
+  $("saveTagText").textContent=saved?"已保存":caption;
+  $("saveTag").disabled=invalid||!values.length||saved;
+}
 function syncChoices(){
   if(picking==="notes"){
     const typed=!!choice.value.trim();
-    $("saveTagText").textContent=typed||!flavorDraft.length?"存为标签":"保存已选";
-    $("saveTag").disabled=typed?!splitNotes(choice.value).length:!flavorDraft.length;
+    saveTagState(typed?splitNotes(choice.value):flavorDraft,typed||!flavorDraft.length?"存为标签":"保存已选");
     markChoices($("savedTags"),flavorDraft);
     return;
   }
-  $("saveTagText").textContent="存为标签";
   const values=fieldValues(picking,choice.value);
   markChoices(options,values);
   markChoices($("savedTags"),values);
@@ -240,12 +226,12 @@ function syncChoices(){
   const max=$(picking).maxLength;
   const invalidWeight=picking==="weight"&&values.length&&!formatWeight(choice.value);
   $("pickerDone").disabled=!!invalidWeight||max>0&&values.join("/").length>max;
-  $("saveTag").disabled=!values.length||$("pickerDone").disabled;
+  saveTagState(values,"存为标签",$("pickerDone").disabled);
   $("pickerHelp").textContent=invalidWeight?"请输入正数，如 20、12.5g 或 1kg。":
     $("pickerDone").disabled?"超过 "+max+" 个字符，请精简后再完成。":
-    picking==="weight"?"点选即填入。纯数字按克计算，清空后不打印重量。":
-    picking==="variety"?"可多选。用 / 分隔多个品种，保存时会拆成独立标签。":
-    picking==="roast"?"点选即填入。也可以直接输入，再点「完成」。":"点选即填入。常用内容可存为标签，下次直接点选。";
+    picking==="weight"?"纯数字按克计算，清空后不打印重量。":
+    picking==="variety"?"可多选，也可用 / 分隔输入。点「完成」填入。":
+    picking==="brandName"||picking==="estate"?"输入后点「完成」，常用内容可存为标签。":"点选直接填入，手动输入后点「完成」。";
 }
 function applyChoice(){
   if(!picker.open||locked||pendingJob||$("pickerDone").disabled)return;
@@ -266,6 +252,8 @@ function showChoices(){
     catch{failed=true}
   }
   $("tagSection").hidden=!tags.length;
+  $("tagCount").textContent=tags.length+" 个";
+  if(!tags.length)setTagManagement(false);
   const saved=$("savedTags");
   saved.replaceChildren();
   for(const value of tags){
@@ -279,14 +267,14 @@ function showChoices(){
     group.append(select,remove);
     saved.append(group);
   }
-  const existing=new Set(tags.map(tagKey));
-  if(picking==="notes")showFlavorGroups(existing);
+  savedTagKeys=new Set(tags.map(tagKey));
+  if(picking==="notes")showFlavorGroups(savedTagKeys);
   else{
     options.replaceChildren();
     for(const value of pickLists[picking][1].split(" ")){
-      if(value&&!existing.has(tagKey(value)))options.append(choiceButton(value,()=>pickValue(value)));
+      if(value&&!savedTagKeys.has(tagKey(value)))options.append(choiceButton(value,()=>pickValue(value)));
     }
-    options.hidden=!options.children.length;
+    $("presetGroup").hidden=!options.children.length;
     syncChoices();
   }
   if(failed)tagNotice("无法读取本机标签。仍可手动输入并点「完成」。",true);
@@ -296,7 +284,6 @@ async function changeTags(remove){
   if(!dialog.open||!tagFields.includes(key)||locked||pendingJob)return;
   if(remove&&!await askCard("删除常用标签？","从「我的标签」删除「"+remove+"」。当前选择和已保存的豆卡不受影响。","确认删除",true))return;
   if(!dialog.open||key!==picking||locked||pendingJob)return;
-  let next;
   const add=[];
   try{
     const tags=readTags(key),seen=new Set(tags.map(tagKey));
@@ -307,16 +294,18 @@ async function changeTags(remove){
         if(!seen.has(tagKey(value))){seen.add(tagKey(value));add.push(value)}
       }
     }
-    next=remove?tags.filter(v=>v!==remove):[...add,...tags];
+    const next=remove?tags.filter(v=>v!==remove):[...add,...tags];
     if(remove||add.length)localStorage.setItem(tagStorage(key),JSON.stringify(next));
   }catch{tagNotice("未能保存更改，请检查浏览器的本地存储权限和剩余空间。",true);return}
   if(flavor&&!remove)includeFlavorInput();
-  showStrip(key,next);syncTagStrips();showChoices();
-  tagNotice(remove?"已删除常用标签。":add.length?"已保存 "+add.length+" 个标签。"+(flavor?"放弃本次选择也会保留收藏。":"点「完成」填入豆卡。"):"已在我的标签中。");
+  if(!remove)setTagManagement(false);
+  showChoices();
+  tagNotice(remove?"已删除标签，当前选择不变。":add.length?"已保存 "+add.length+" 个标签。点「完成」填入豆卡。":"已在我的标签中。");
 }
 function openPicker(key){
   if(locked||pendingJob||picker.open)return;
   picking=key;
+  setTagManagement(false);
   $("pickerEditor").append($("tagEditor"));
   $("pickerTitle").textContent="选择"+pickLists[key][0];
   choice.placeholder="输入"+pickLists[key][0];

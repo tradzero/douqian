@@ -95,6 +95,8 @@ input::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.65}
 .date:focus-within,.noteInput:focus-within{border-color:#467568;box-shadow:0 0 0 3px #2f695310}
 #calendar{flex:1;min-width:0;width:100%;height:100%;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:transparent;border:0;outline:none;padding:0;font-variant-numeric:tabular-nums}
 #today,#pickNotes{background:#edf2ea;color:#355f50;font-size:12px;padding:2px 7px;border-radius:6px}
+#pickNotes{gap:3px;font-size:13px;min-height:30px}
+#pickNotes svg{width:15px;height:15px}
 #today:hover,#pickNotes:hover,#addNote:hover{background:#d8e7dc}
 #clearDate,#addNote{font-size:18px;color:var(--muted);padding:0;width:24px;height:26px;border-radius:6px}
 #clearDate:hover{background:#f5efe7;color:#9b401a}
@@ -285,33 +287,40 @@ ol{padding-left:22px}
 
 .notice{font-size:13px;color:#654e29;background:#fff5df;border:1px solid #ebdcba;border-radius:12px;padding:10px 14px;margin-top:14px}
 .notice:not([hidden])~.workspace{margin-top:14px}
-.beanGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;grid-column:1/-1}
-.beanGrid>div,.method{min-width:0}
+.beanGrid,.extraFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;grid-column:1/-1}
+.beanGrid>div,.extraFields>div,.method{min-width:0}
 .pickField{position:relative}
 .pickField input:not([type]){padding-left:10px;padding-right:36px}
 .pickField button{color:var(--green);position:absolute;right:1px;top:1px;bottom:1px;width:33px;padding:0;border-radius:0 8px 8px 0}
 .pickField button:hover{background:#edf2ea}
 .pickField button svg{width:18px;height:18px}
 #picker{width:470px}
-.tagInput,.tagStrip{display:flex;align-items:center;gap:8px}
+.tagInput{display:flex;align-items:center;gap:8px}
 .tagInput #customChoice{margin:0;min-width:0;flex:1}
 #saveTag{font-size:14px;padding:0 12px;min-height:43px;gap:5px;white-space:nowrap}
 #saveTag svg{width:17px;height:17px}
+#saveTag:disabled{opacity:.72}
+#pickerHelp{margin:5px 0 10px}
+#picker:has(#pickerDone:disabled) #pickerHelp{color:#9b401a}
+#pickerClear,#manageTags{color:var(--green);font-weight:600}
+#pickerClear{margin-right:-6px}
 #tagNotice{margin-top:9px;font-size:13px;color:var(--green)}
 #tagNotice[data-error=true]{color:#9b401a}
-#tagSection{margin-top:14px;padding:8px 12px 12px;border-radius:12px;font-size:14px;color:var(--green);background:#eef3ed}
-#savedTags{margin-top:5px;max-height:25dvh;overflow:auto}
+#tagSection{margin-top:14px;padding:4px 12px 12px;border-radius:12px;font-size:14px;color:var(--green);background:#eef3ed}
+#tagCount{margin-left:3px}
+#manageTags{margin-right:-5px;min-height:36px}
+#savedTags{margin-top:3px;max-height:26dvh;overflow:auto;gap:7px}
 #flavorEditor{margin:6px 0 14px}
 #savedTags .savedTag{display:inline-flex;min-width:0;max-width:100%}
-#savedTags .savedTag button{padding:7px 11px;min-height:36px;border-radius:8px 0 0 8px;min-width:0}
-#savedTags .savedTag .deleteTag{border-radius:0 8px 8px 0;padding:0;flex:0 0 35px;border-left:0;color:#845444;font-size:19px}
+#savedTags .savedTag button{padding:8px 11px;min-height:40px;border-radius:8px;min-width:0}
+#savedTags button:focus-visible{outline-offset:-3px}
+#tagSection:not([data-manage=true]) .deleteTag{display:none}
+#tagSection[data-manage=true] .savedTag button:first-child{border-radius:8px 0 0 8px}
+#savedTags .savedTag .deleteTag{border-radius:0 8px 8px 0;padding:0;flex:0 0 40px;border-left:0;color:#934225;font-size:19px}
 #savedTags .deleteTag:hover{background:#f8e3da;color:#993e2c}
 #cardAskDetail{overflow-wrap:anywhere}
-.tagStrip{gap:5px;margin-top:6px;max-width:100%;flex-wrap:wrap;max-height:69px;overflow-y:auto;scrollbar-width:thin}
-.tagStrip button{flex:none;display:block;max-width:100%;height:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;background:#ebf2eb;color:var(--green);padding:0 10px;border-radius:9px}
-.tagStrip button[aria-pressed=true]{background:var(--green);color:white}
-#brandNameTags{margin:-2px 0 9px}
-#presets{margin:16px 0 17px;gap:8px}
+#presetGroup{margin-top:16px;font-size:14px}
+#presets{margin:8px 0 0;gap:8px}
 #presets button{padding:9px 14px;font-size:14px}
 #picker .buttons{margin-top:16px;position:sticky;bottom:-20px;padding:10px 0;background:var(--paper)}
 dialog{max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain}
@@ -335,7 +344,7 @@ dialog{max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contai
  input:not([type]),.date{height:44px;margin-top:5px}
  .pickField button{width:38px;background:#f1f5ef}
  .pickField input:not([type]){padding-right:41px}
- .beanGrid{gap:11px}
+ .beanGrid,.extraFields{gap:11px}
  .pair{grid-template-columns:minmax(0,1fr) minmax(166px,1.25fr)}
  .pair label,.dateHead{height:28px;line-height:28px}
  #dateStyle{height:28px}
@@ -351,7 +360,8 @@ dialog{max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contai
  .buttons button,.buttons a{min-height:45px}
  dialog .between .quiet{min-width:36px;min-height:36px}
  #presets button{min-height:42px;padding:8px 12px}
- #presets{margin:12px 0}
+ #savedTags .savedTag button{min-height:42px}
+ #picker .buttons{bottom:-19px}
  .stepper{height:41px}
  .stepper button{width:36px}
  .actions{grid-template-columns:1fr 1.25fr}
@@ -603,4 +613,34 @@ body:has(#runBar:not([hidden])){padding-bottom:90px}
  .copyRow label{display:inline}
  .copyRow>div:first-child{line-height:1.3}
  .copyRow #toPreview{min-height:32px}
+}
+
+/* 桌面端让预览和打印设置随内容排布，不随表单长度拉伸。 */
+@media(min-width:781px){
+ :root{--cardHeight:clamp(230px,30vh,330px)}
+ .workspace{align-items:start}
+ .top{height:72px}
+ .models{margin-top:14px}
+ .mat{padding:16px 20px 12px}
+ .center{padding:14px 0 7px}
+ #ticks{margin-top:12px}
+ .controls{padding:16px 20px 18px}
+ .layoutPicker{padding:14px 20px 0}
+ #layouts button{padding:12px 6px 8px;gap:6px}
+ #layouts.cardLayouts canvas{max-height:52px}
+}
+@media(min-width:981px){
+ .layoutPicker{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px}
+ .layouttitle.between{margin:0;align-items:flex-start;flex-direction:column;gap:8px}
+}
+@media(min-width:1060px){
+ .controls{display:grid;grid-template-columns:minmax(230px,.9fr) minmax(0,1.25fr);column-gap:20px;align-items:center}
+ .controls>*{grid-column:1/-1}
+ .copyRow,.actions{margin-top:15px;border-top:1px solid #e5e8e1;padding-top:14px}
+ .copyRow{grid-column:1;align-self:stretch}
+ .actions{grid-column:2;grid-template-columns:minmax(128px,1fr) 1.4fr;gap:10px}
+ .actions button{padding:0 8px}
+}
+@media(min-width:981px) and (min-height:800px){
+ .output{position:sticky;top:10px}
 }

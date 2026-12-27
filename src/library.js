@@ -30,8 +30,8 @@ function detachCard(clean){
 }
 function showCardState(){
   $("cardStatus").hidden=false;
-  $("cardStatus").textContent=(cardSignature()===cardBaseline?"已保存 · ":"修改未保存 · ")+activeCard.name;
-  if(activeCard.draft&&cardSignature()===cardBaseline)$("cardStatus").textContent="已存草稿 · "+activeCard.name;
+  const state=cardSignature()!==cardBaseline?"修改未保存 · 原卡 ":activeCard.draft?"已存草稿 · ":"已保存 · ";
+  $("cardStatus").textContent=state+activeCard.name;
 }
 function selectCard(card){
   activeCard={id:card.id,revision:card.revision,name:card.name,draft:!!card.draft};

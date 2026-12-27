@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#fffefa">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
-<title>豆签 · 咖啡豆标签设计 双机试用版 v1.24 β</title>
+<title>豆签 · 咖啡豆标签设计 双机试用版 v1.25 β</title>
 <style>
 /* STYLE */
 
@@ -39,7 +39,7 @@
  <div class="shell top">
   <div class="brand">
    <svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><rect width="48" height="48" rx="15" fill="#174e3f"/><g transform="rotate(34 24 24)" fill="#fbf9ee"><path d="M25 6C8 5 5 34 23 42c6-16-10-17 2-36Z"/><path d="M28 7c-10 16 6 19-2 35C45 40 43 10 28 7Z"/></g><path d="M9 9v8M5 13h8" stroke="#f2bd74" stroke-width="1.8"/></svg>
-   <h1>豆签</h1><span>Bean Press</span><small>v1.24 β</small>
+   <h1>豆签</h1><span>Bean Press</span><small>v1.25 β</small>
   </div>
   <div class="connection">
    <div class="machine"><b id="deviceName">硕方 LP5125BT Plus</b><span id="linkState">未连接</span></div>
@@ -75,31 +75,22 @@
      <div>
       <label for="country">国家</label>
       <div class="pickField"><input id="country" value="" maxlength="30" placeholder="选填" autocomplete="off"><button id="countryPick" aria-label="选择国家" aria-haspopup="dialog" type="button"><svg><use href="#i-chev"/></svg></button></div>
-      <div class="tagStrip" id="countryTags" hidden></div>
      </div>
      <label>咖啡豆名称<small id="replaced" hidden>已替换</small><input id="bean" value="" placeholder="输入豆名" maxlength="32" autocomplete="off" required></label>
      <div class="estateField">
       <label for="estate">庄园<small>选填</small></label>
       <div class="pickField"><input id="estate" value="" maxlength="48" placeholder="如 克里夫顿庄园" autocomplete="off"><button id="estatePick" aria-label="选择庄园" aria-haspopup="dialog" type="button"><svg><use href="#i-chev"/></svg></button></div>
       <button class="quiet" id="splitEstate" type="button" hidden>从豆名拆出庄园</button>
-      <div class="tagStrip" id="estateTags" hidden></div>
      </div>
      <div>
       <label for="variety">品种<small>可多选</small></label>
       <div class="pickField"><input id="variety" value="" maxlength="64" placeholder="如 SL28" autocomplete="off"><button id="varietyPick" aria-label="选择品种" aria-haspopup="dialog" type="button"><svg><use href="#i-chev"/></svg></button></div>
-      <div class="tagStrip" id="varietyTags" hidden></div>
      </div>
      <label>海拔<small>米</small><input id="altitude" value="" maxlength="28" placeholder="1650 或 1000/1300" autocomplete="off"></label>
-     <label>备注<small>选填</small><input id="origin" value="" placeholder="产区或混装" maxlength="42" autocomplete="off"></label>
-     <div>
-      <label for="weight">重量<small>选填</small></label>
-      <div class="pickField"><input id="weight" value="" inputmode="decimal" maxlength="16" placeholder="克，如 20" autocomplete="off"><button id="weightPick" aria-label="选择重量" aria-haspopup="dialog" type="button"><svg><use href="#i-chev"/></svg></button></div>
-     </div>
     </div>
     <div class="method">
      <label for="process">处理法</label>
      <div class="pickField"><input id="process" value="" placeholder="点选或输入处理法" autocomplete="off"><button id="processPick" aria-label="选择处理法" aria-haspopup="dialog" type="button"><svg><use href="#i-chev"/></svg></button></div>
-     <div class="tagStrip" id="processTags" hidden></div>
     </div>
     <div class="pair">
      <div>
@@ -125,12 +116,18 @@
     </div>
     <div class="flavor">
      <input hidden id="notes" value="" maxlength="44">
-     <div class="flavorHead"><label for="newNote">风味 <small>选填</small></label><button type="button" id="pickNotes">＋ 选风味</button></div>
+     <div class="flavorHead"><label for="newNote">风味 <small>选填</small></label><button type="button" id="pickNotes" aria-haspopup="dialog">选风味<svg><use href="#i-chev"/></svg></button></div>
      <div class="noteInput">
       <div id="noteChips" class="chips"></div>
       <div class="entry"><input id="newNote" placeholder="输入风味，回车添加" autocomplete="off" aria-label="自定义风味"><button id="addNote" type="button" aria-label="添加自定义风味" title="添加风味">＋</button></div>
      </div>
-     <div class="tagStrip" id="notesTags" aria-label="常用风味" hidden></div>
+    </div>
+    <div class="extraFields">
+     <label>备注<small>选填</small><input id="origin" value="" placeholder="产区或混装" maxlength="42" autocomplete="off"></label>
+     <div>
+      <label for="weight">重量<small>选填</small></label>
+      <div class="pickField"><input id="weight" value="" inputmode="decimal" maxlength="16" placeholder="克，如 20" autocomplete="off"><button id="weightPick" aria-label="选择重量" aria-haspopup="dialog" type="button"><svg><use href="#i-chev"/></svg></button></div>
+     </div>
     </div>
     <div class="mark">
      <div class="between">
@@ -151,7 +148,6 @@
        <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>
        <button type="button" class="outline" id="chooseLogo">选择 Logo</button>
       </div>
-      <div class="tagStrip" id="brandNameTags" hidden></div>
       <div class="between">
        <label class="useTitle"><input type="checkbox" id="brandTitle">用品牌名替换豆名</label>
        <label class="useTitle" id="frameField"><input type="checkbox" id="frame" checked>品牌边框</label>
@@ -346,7 +342,7 @@
 <dialog id="picker" aria-labelledby="pickerTitle">
  <div class="between"><h2 id="pickerTitle">选择</h2><button id="pickerClose" aria-label="关闭" class="quiet"><svg><use href="#i-x"/></svg></button></div>
  <p id="pickerHelp" class="tip"></p>
- <div class="between"><label for="customChoice">自定义</label><button id="pickerClear" class="quiet">清空</button></div>
+ <div class="between"><label for="customChoice">当前内容</label><button id="pickerClear" class="quiet">清空</button></div>
  <div id="pickerEditor">
   <div id="tagEditor">
    <div class="tagInput">
@@ -355,22 +351,22 @@
    </div>
    <div id="tagNotice" role="status" hidden></div>
    <div id="tagSection" hidden>
-    <div class="between"><b>我的标签</b><small>点 × 删除标签</small></div>
+    <div class="between"><b>我的标签 <small id="tagCount"></small></b><button type="button" class="quiet" id="manageTags" aria-controls="savedTags" aria-pressed="false">管理</button></div>
     <div class="choices" id="savedTags"></div>
    </div>
   </div>
  </div>
- <div class="choices" id="presets"></div>
+ <div id="presetGroup"><b>预设选项</b><div class="choices" id="presets"></div></div>
  <div class="buttons"><button class="outline" id="pickerCancel">取消</button><button class="primary" id="pickerDone">完成</button></div>
 </dialog>
 <dialog id="flavors" aria-labelledby="flavorTitle">
  <div class="between"><h2 id="flavorTitle">选择风味</h2><button id="closeFlavors" aria-label="关闭" class="quiet"><svg><use href="#i-x"/></svg></button></div>
- <p class="tip">可多选。自定义风味用逗号分隔。只想用于这张豆卡，点「完成」即可。</p>
+ <p class="tip">可多选，也可用逗号分隔输入。点「完成」填入。</p>
  <div class="flavorHead"><b id="flavorCount"></b><button class="quiet" id="emptyFlavors">清空已选</button></div>
  <div class="chips" id="draftChips"></div>
  <div id="flavorEditor"></div>
  <div id="flavorGroups"></div>
- <div class="buttons"><button class="outline" id="flavorBack">放弃本次选择</button><button class="primary" id="flavorDone">完成</button></div>
+ <div class="buttons"><button class="outline" id="flavorBack">取消</button><button class="primary" id="flavorDone">完成</button></div>
 </dialog>
 <dialog id="toolsDialog" aria-labelledby="toolsHeading">
  <div class="between">
@@ -459,7 +455,7 @@
   <li>点预览或「放大」检查点阵。内容未填完或太密时可存草稿或另存 HTML，调整到能完整显示后再打印。</li>
   <li>载入不同尺寸的精臣豆卡时，可沿用当前纸卷或临时使用豆卡尺寸。只有手动换纸或点「将此纸型设为常用」才会更新常用纸型。换纸后请重新核对份数。</li>
   <li>点「新建豆卡」清空本次编辑，保留豆卡库、常用标签和版式。要试用示例，可在「粘贴豆单」中选择示例。</li>
-  <li>点国家、庄园、品种、处理法或品牌右侧的箭头，输入或选择内容后点「存为标签」。下次可直接点输入框下方的标签。品种可多选。在「我的标签」中点 × 并确认即可删除常用标签，当前豆卡和已保存的豆卡都会保留原内容。</li>
+  <li>点国家、庄园、品种、处理法或品牌旁的箭头，输入内容后点「存为标签」。下次在选择窗口的「我的标签」里点选。品种支持多选。点「管理」后可用 × 删除常用标签，当前选择和已保存的豆卡都会保留。</li>
   <li>有庄园时，国家和庄园另起一行。旧豆名如「克里夫顿庄园蓝山一号」会自动分行，点「从豆名拆出庄园」可分开编辑。品种与海拔组成副标题，留空的字段会自动跳过。海拔可填 1650、1000/1300 或 1600–1800，自动补上 m。点输入框右侧的箭头选常用项，也能直接打字。</li>
   <li>点「另存 HTML」即可保存一份带当前设计的独立网页。发给手机时请选择新下载的文件。后续编辑需要再次另存。</li>
   <li>硕方使用 12 mm 标签带，精臣 B1 Pro 试用版仅用于黑白间隙纸。请先选机型和纸张，打开打印机蓝牙，断开与原厂应用或旧标签页的连接。</li>

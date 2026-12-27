@@ -205,7 +205,7 @@ function applyPaste(){
   pasteDialog.close();
   render();
   detachCard(false);
-  message("已填入「"+readItem().bean+"」。请核对标签，尚未发送打印任务。","ok");
+  message("已填入豆单，请核对预览。","ok");
 }
 $("pasteOpen").onclick=()=>openPaste();
 $("pasteText").oninput=e=>{
