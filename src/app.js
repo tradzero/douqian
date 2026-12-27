@@ -5,6 +5,7 @@ const portableTemplate=document.documentElement?.cloneNode(true);
 const originalDesign=$("bootNote").dataset.design?JSON.parse($("bootNote").dataset.design):null;
 const keys=["bean","estate","origin","process","roast","roasted","notes"];
 const fieldKeys=[...keys,"country","variety","altitude","weight"];
+const designFields=[...fieldKeys,"brandName","length"];
 const tagFields=["country","estate","variety","process","brandName","notes"];
 function beanScope(){
   return location.protocol==="file:"?location.pathname:new URL("./",location.href).pathname;
@@ -70,17 +71,17 @@ $("copiesMinus").onclick=()=>changeCopies(-1);
 $("copiesPlus").onclick=()=>changeCopies(1);
 function sync(){
   const active=matchesDevice(selected);
-  const n=readCopies();
-  $("copies").disabled=locked||!!pendingJob;
+  const n=readCopies(),busy=locked||!!pendingJob;
+  $("copies").disabled=busy;
   $("copies").setAttribute("aria-invalid",String(!n));
   $("copiesMinus").disabled=$("copies").disabled||n<=1;
   $("copiesPlus").disabled=$("copies").disabled||!n||n>=99;
   $("copyHint").textContent=n?"1–99 张 · 仅本次":"请输入 1–99 的整数";
-  for(const id of ["lpSwitch","b1Switch","stock","stockEdit","inspect"])$(id).disabled=locked||!!pendingJob;
+  for(const id of ["lpSwitch","b1Switch","stock","stockEdit","inspect","stockDefault"])$(id).disabled=busy;
+  for(const id of ["pasteOpen","toolsOpen","libraryOpen","newCard","reset","undoEdit"])$(id).disabled=busy||loadingLogo;
   $("lpSwitch").setAttribute("aria-pressed",String(!isB1()));
   $("b1Switch").setAttribute("aria-pressed",String(isB1()));
   $("fields").disabled=locked;
-  $("pasteOpen").disabled=$("toolsOpen").disabled=locked||loadingLogo||!!pendingJob;
   for(const el of [$("length"),$("headings"),...layouts])el.disabled=locked;
   $("minus").disabled=locked||+$("length").value<=30;
   $("plus").disabled=locked||+$("length").value>=100;
@@ -88,16 +89,11 @@ function sync(){
   $("byName").disabled=locked||!supported||active;
   $("save").disabled=locked||!!issue;
   const saveable=canSaveDesign();
-  $("savePage").disabled=locked||!!pendingJob||!saveable;
-  $("libraryOpen").disabled=locked||!!pendingJob||loadingLogo;
-  $("newCard").disabled=$("reset").disabled=$("libraryOpen").disabled;
-  $("saveCard").disabled=$("libraryOpen").disabled||!saveable;
+  $("savePage").disabled=$("saveCard").disabled=busy||!saveable;
   $("saveCardText").textContent=issue&&saveable?"存草稿":"保存豆卡";
-  $("print").disabled=locked||!!pendingJob||!n||!!issue||!supported;
+  $("print").disabled=busy||!n||!!issue||!supported;
   $("send").disabled=locked||!active||!pendingJob;
   $("deviceName").textContent=active?selected.name.trim():printerName();
-  $("undoEdit").disabled=locked||!!pendingJob||loadingLogo;
-  $("stockDefault").disabled=locked||!!pendingJob;
   $("connectText").textContent=active?"取消选择":"连接打印机";
   $("linkState").className=locked?"busy":active?"on":"";
   $("linkState").textContent=locked?(active?"通信中":"连接中"):active?"已选定 · 未占用":"未连接";
@@ -125,8 +121,8 @@ function formatAltitude(value){
   // 斜杠可能代表多个海拔，保留原意，与区间分开处理。
   const levels=height.split(/[/\\]/).map(part=>part.trim().replace(/\s*(?:m(?:asl)?|米)$/i,""));
   if(levels.length>1&&levels.every(n=>/^\d{1,5}$/.test(n)))return levels.join("/")+" m";
-  const range=height.match(/^(\d{1,5})\s*(?:[mM米]?\s*[-~～–—至]\s*(\d{1,5})\s*)?(?:m(?:asl)?|米)?$/i);
-  return range?range[1]+(range[2]?"–"+range[2]:"")+" m":"";
+  const range=height.match(/^(\d{1,5})\s*[m米]?\s*[-~～–—至]\s*(\d{1,5})\s*(?:m(?:asl)?|米)?$/i);
+  return range?range[1]+"–"+range[2]+" m":"";
 }
 function formatWeight(value){
   const m=value.normalize("NFKC").trim().match(/^(\d+(?:\.\d+)?)\s*(kg|千克|公斤|g|克)?$/i);
@@ -163,17 +159,20 @@ function composeFields(fields){
     bean:useTitle?bean:label("豆名",hasCountry?title.slice(country.length+1):bean),
     variety:label("品种",varietyText),altitude:label("海拔",height),
     remark:label("备注",origin),weight:label("重量",weight),
-    origin:combine([useTitle?label("国家",country):"",label("品种",varietyText),label("海拔",height),origin,label("重量",weight)]),
     process:label("处理法",fields.process),roast:label("烘焙程度",fields.roast),notes:label("风味",fields.notes)
   };
+  captions.origin=combine([useTitle?captions.country:"",captions.variety,captions.altitude,origin,captions.weight]);
   captions.title=combine([hasCountry?captions.country:"",captions.bean]);
   const details={variety:varietyText,altitude:height,remark:origin,weight};
   return {...fields,bean:title,estate,origin:combine([useTitle?country:"",varietyText,height,origin,weight]),captions,details};
 }
+function labelOptions(){
+  return {mm:+$("length").value,dateStyle:$("dateStyle").value,frame:$("frame").checked,headings:$("headings").checked};
+}
 function readItem(){
   const branded=markMode==="brandMode", useTitle=branded&&$("brandTitle").checked;
   const name=$("brandName").value.trim();
-  const item={mm:+$("length").value,dateStyle:$("dateStyle").value,icon:markMode==="icon",branded,useTitle,frame:$("frame").checked,headings:$("headings").checked,
+  const item={...labelOptions(),icon:markMode==="icon",branded,useTitle,
     brand:branded&&!useTitle&&!logo?name:"",logo:branded?logo:null};
   for(const k of fieldKeys)item[k]=$(k).value.trim();
   item.notes=readNotes().join(" · ");
@@ -193,6 +192,30 @@ function showLayout(canvas,{w,h},style){
     if(isB1()&&style===0)bar(.37,.08,.26,.12);
     bar(.1,.29,.8,style===2?.32:.2);bar(.22,.69,.56,.1);
   }
+}
+function showRaster(canvas,img){
+  canvas.width=img.width;
+  canvas.height=img.height;
+  canvas.getContext("2d",{willReadFrequently:true}).putImageData(img,0,0);
+}
+// 窄屏只显示版式名称；恢复宽屏时按当前内容重新生成缩略图。
+const compactLayouts=window.matchMedia?.("(max-width:780px)");
+compactLayouts?.addEventListener?.("change",e=>{
+  if(!e.matches)renderLayouts(readItem(),paperSize());
+});
+function renderLayouts(item,paper){
+  const wide=isB1();
+  const names=wide?["居中徽标","豆名优先","反白标题"]:["经典双栏","居中标题","反白印章"];
+  layouts.forEach((b,i)=>{
+    b.setAttribute("aria-pressed",String(i===layout));
+    b.querySelector("span").textContent=names[i];
+    if(compactLayouts?.matches&&compactLayouts.addEventListener)return;
+    const canvas=b.querySelector("canvas");
+    canvas.style.width=wide?"auto":Math.min(90,paper.mm*1.7)+"%";
+    if(!item.bean)showLayout(canvas,paper,i);
+    else if(i===layout)showRaster(canvas,raster.img);
+    else labelPaint(canvas,item,i);
+  });
 }
 function render(){
   const item=readItem(),paper=paperSize(),mm=paper.mm,label=mm+" mm",wide=isB1();
@@ -234,36 +257,31 @@ function render(){
       ticks.append(tick);
     }
   }
-  layouts.forEach((b,i)=>{
-    b.setAttribute("aria-pressed",String(i===layout));
-    if(item.bean)labelPaint(b.querySelector("canvas"),item,i);
-    else showLayout(b.querySelector("canvas"),paper,i);
-    b.querySelector("span").textContent=(wide?["居中徽标","豆名优先","反白标题"]:["经典双栏","居中标题","反白印章"])[i];
-    b.querySelector("canvas").style.width=wide?"auto":Math.min(90,mm*1.7)+"%";
-  });
   $("emptyLabel").hidden=!!item.bean;
   $("emptyLabel").textContent=item.useTitle?"填写品牌名或载入豆卡":"填写豆名或载入豆卡";
   if(!item.bean){
     $("preview").width=paper.w;$("preview").height=paper.h;
     raster=null;
   }else raster=labelPaint($("preview"),item,layout);
+  renderLayouts(item,paper);
   const marker=item.icon?"咖啡豆图标":item.logo?"品牌 Logo":item.brand;
   $("preview").setAttribute("aria-label",item.bean?"标签点阵 · "+[marker,...keys.map(k=>k==="roasted"?dateText(item):item[k])].filter(Boolean).join("，"):"空白豆卡");
-  issue=item.weight&&!formatWeight(item.weight)?"重量请填正数，如 20、12.5g 或 1kg，也可以留空。":
+  const heights=typeHeights[profile];
+  issue=item.weight&&!item.details.weight?"重量请填正数，如 20、12.5g 或 1kg，也可以留空。":
     item.branded&&loadingLogo?"正在处理 Logo，请稍候。":
     item.branded&&logoError?"请重新选择 Logo 或返回文字模式。":
     raster?.logoBlank?"Logo 缩小后无法辨认，请换用线条较粗的深色图案。":
     item.branded&&(item.useTitle?!item.bean:!item.brand&&!item.logo)?(item.useTitle?"请填写品牌名。":"请输入品牌名或选择 Logo。"):
     !item.bean?"请填写咖啡豆名称。":raster.overflow?"当前版式放不下所有文字，请换大尺寸标签或缩短内容。":
-    raster.minHeight<(wide?12:8)?"文字过小，可能无法辨认。请换大尺寸标签、切换版式或精简内容。":"";
-  const warning=!raster?"":issue||(raster.minHeight<(wide?17:12)?"部分文字较小，建议换大尺寸标签或精简内容。":"");
+    raster.minHeight<heights.min?"文字过小，可能无法辨认。请换大尺寸标签、切换版式或精简内容。":"";
+  const warning=!raster?"":issue||(raster.minHeight<heights.warn?"部分文字较小，建议换大尺寸标签或精简内容。":"");
   const wraps=raster?[[raster.brandLines,"品牌"],[raster.titleLines,item.useTitle?"品牌标题":"豆名"],[raster.methodLines,"处理方式"]]
     .filter(([lines])=>lines.length>1).map(([lines,name])=>name+" "+lines.length+" 行"):[];
   $("wrapInfo").hidden=!!issue||!wraps.length;
   $("wrapInfo").textContent=wraps.length?wraps.join(" · ")+" · 最小字高约 "+Math.round(raster.minHeight)+" 点":"";
   const hint=raster?.problemField||(raster?.problemText?
     "「"+raster.problemText.slice(0,12)+(raster.problemText.length>12?"…":"")+"」":"");
-  const layoutWarning=warning&&raster&&!raster.logoBlank&&(raster.overflow||raster.minHeight<(wide?17:12));
+  const layoutWarning=warning&&raster&&!raster.logoBlank&&(raster.overflow||raster.minHeight<heights.warn);
   $("previewWarning").textContent=(layoutWarning&&hint?"请检查"+hint+"。":"")+
     (warning||(!raster&&canSaveDesign()?issue:""));
   $("previewWarning").hidden=!$("previewWarning").textContent;
@@ -275,12 +293,13 @@ function render(){
   $("paperStatus").hidden=!!originalDesign||!wide||$("stock").value===preferredStock;
   $("stockDefault").hidden=$("paperStatus").hidden;
   $("paperStatus").textContent=wide?"临时纸型 "+paper.name+" · 常用 "+preferredStock.replace("x"," × ")+" mm":"";
-  if(activeCard)showCardState();
+  if(activeCard)showCardState(cardSignature(item));
   sync();
 }
 $("fields").oninput=e=>{
   if($("feedback").dataset.state==="ok")$("feedback").hidden=true;
-  if(e?.target!==$("logoFile"))render();
+  // 日期控件在各自的 input 处理函数中同步日期并重绘，Logo 等待文件解码。
+  if(!["calendar","withYear","unknownDate","logoFile"].includes(e?.target?.id))render();
 };
 $("splitEstate").onclick=()=>{
   if(locked||pendingJob||$("bean").disabled||$("estate").value.trim())return;
@@ -386,12 +405,7 @@ $("plus").onclick=()=>{$("length").stepUp();changePaper()};
 $("reset").onclick=()=>{
   if(!originalDesign||cardBlocked())return;
   captureUndo("恢复原样");
-  $("copies").value="1";
-  for(const k of [...fieldKeys,"length","brandName"])$(k).value=$(k).defaultValue;
-  refreshWidgets();
-  clearLogo();
-  if(originalDesign.profile!==profile){disconnect();$("fallback").hidden=true}
-  restoreDesign(originalDesign);
+  replaceDesign(originalDesign);
   detachCard(true);
 };
 $("save").onclick=()=>{
@@ -578,7 +592,6 @@ $("print").onclick=async()=>{
   // 首次连接可能因为纸卷尺寸变化重排点阵并重置份数。
   const copies=readCopies();
   if(issue||!copies)return;
-  const item=readItem();
   const paper=paperSize();
   if(isB1()){
     const stock=$("stock").value,mismatch=rollMismatch(currentRoll,stock);
@@ -591,13 +604,12 @@ $("print").onclick=async()=>{
     if(!pixels.some(v=>v)){message("标签为空，请检查设计内容。","error");return}
     const blocks=prepare(pixels);
     const packets=blocks.reduce((n,b)=>n+b.length-2,0);
-    pendingJob={profile,device:selected,paper,copies,blocks,packets,started:false,mm:item.mm};
+    pendingJob={profile,device:selected,paper,copies,blocks,packets,started:false};
   }
   const proof=$("proof");
-  proof.width=raster.img.width;proof.height=raster.img.height;
-  proof.getContext("2d").putImageData(raster.img,0,0);
+  showRaster(proof,raster.img);
   proof.parentElement.style.aspectRatio=paper.mm+" / "+paper.tall;
-  proof.parentElement.style.width=isB1()?"min(100%, "+Math.round(300*paper.w/paper.h)+"px, "+(36*paper.w/paper.h)+"dvh)":Math.min(100,item.mm*2)+"%";
+  proof.parentElement.style.width=isB1()?"min(100%, "+Math.round(300*paper.w/paper.h)+"px, "+(36*paper.w/paper.h)+"dvh)":Math.min(100,paper.mm*2)+"%";
   $("sendText").textContent="确认打印 "+copies+" 张";
   $("spec").textContent=paper.name+" · "+copies+" 张";
   $("printModel").textContent=printerName();

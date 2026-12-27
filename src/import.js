@@ -56,12 +56,6 @@ function sheetRows(raw){
   if(rows.length>9&&rows.length<=sheetFields.length&&(!rows[9]||rows[9]==="-"||formatWeight(rows[9])))return rows;
   return rows.length>9&&used.length===9?rows.filter(Boolean):rows;
 }
-function checkBeanDate(value){
-  const m=value.match(/^(?:(\d{4})[.\/年-])?(\d{1,2})[.\/月-](\d{1,2})日?$/);
-  if(!m||m[1]&&+m[1]<1000)return false;
-  const month=+m[2],day=+m[3];
-  return month>=1&&month<=12&&day>=1&&day<=new Date(+(m[1]||2000),month,0).getDate();
-}
 function unstyle(text){
   return text.trim().replace(/^(\*\*|__|`)(.+)\1$/,"$2").trim();
 }
@@ -109,7 +103,7 @@ function parseBeanSheet(raw,photo=false,manualName=""){
   if(pair){data.name=pair.bean;data.estate=pair.estate}
   const d=data.roasted.replace(/^烘焙(?:日期|日|于|与|时间)?\s*[:：]?\s*/,"").trim();
   const unknown=/^(?:[?？]+|未知|不详|日期未知|未知日期|unknown)$/i.test(d);
-  if(d&&!unknown&&!checkBeanDate(d))return fail("烘焙日期无效。可用 12/16、2026-12-16 或「未知」，不打印日期请填「-」。");
+  if(d&&!unknown&&!parseBeanDate(d))return fail("烘焙日期无效。可用 12/16、2026-12-16 或「未知」，不打印日期请填「-」。");
   data.roasted=unknown?"未知":d;
   data.variety=splitVariety(data.variety).join("/");
   data.notes=splitNotes(data.notes).join(" · ");
@@ -125,7 +119,7 @@ function parseBeanSheet(raw,photo=false,manualName=""){
   const fields={bean:name,country,estate,variety,altitude:altitude.replace(/ m$/,""),origin,weight,process,roast,roasted,notes,brand,icon:!brand,branded:!!brand,useTitle:false,logo:null};
   const normalized=sheetFields.filter(({key})=>data[key]!==rawData[key]).map(({label})=>label);
   if(!name)return {data,needsName,error:"请补上豆名，再核对标签预览。"};
-  return {data,labeled,fields,item:composeFields(fields),normalized,needsName};
+  return {data,fields,item:composeFields(fields),normalized,needsName};
 }
 
 const pasteDialog=$("pasteDialog");
@@ -154,17 +148,18 @@ function updatePaste(){
     return null;
   }
   const item=result.item;
-  const names={bean:"豆名",country:"国家",estate:"庄园",variety:"品种",altitude:"海拔",roast:"烘焙程度",roasted:"烘焙日期",notes:"风味",origin:"备注",weight:"重量"};
   for(const k of fieldKeys){
     const max=$(k).maxLength;
     if(max>0&&result.fields[k].length>max){
-      tip.className="error";tip.textContent=(names[k]||"处理方式")+"超出输入框长度，请精简后重试。";return null;
+      const field=sheetFields.find(f=>f.key===(k==="bean"?"name":k));
+      tip.className="error";tip.textContent=field.label+"超出输入框长度，请精简后重试。";return null;
     }
   }
-  const proof=labelPaint($("pasteProof"),{...item,mm:+$("length").value,dateStyle:$("dateStyle").value,frame:$("frame").checked,headings:$("headings").checked},layout);
+  const proof=labelPaint($("pasteProof"),{...item,...labelOptions()},layout);
   $("pasteSample").hidden=proof.overflow;
   const overwrite="填入会替换本页的文字和标识"+(count<sheetFields.length?"，空缺字段将清空":"")+"，保留版式和长度。";
-  const warn=proof.overflow||proof.minHeight<(isB1()?12:8)?"当前标签过密，填入后请调整尺寸或版式再打印。":proof.minHeight<(isB1()?17:12)?"部分文字偏小。":"";
+  const heights=typeHeights[profile];
+  const warn=proof.overflow||proof.minHeight<heights.min?"当前标签过密，填入后请调整尺寸或版式再打印。":proof.minHeight<heights.warn?"部分文字偏小。":"";
   tip.textContent=warn+(result.normalized.length?"已整理"+result.normalized.join("、")+"格式。":"")+overwrite;
   if(warn)tip.className="error";
   $("pasteApply").disabled=locked||loadingLogo;
@@ -293,9 +288,7 @@ window.addEventListener("paste",e=>{
     reviewReply(e.clipboardData?.getData("text/plain")||"");
     return;
   }
-  if($("zoomDialog").open||$("paperDialog").open||$("stockDialog").open)return;
-  if($("cardDrawer").open||$("cardEditor").open||$("cardAsk").open)return;
-  if(locked||loadingLogo||pendingJob||pasteDialog.open||$("help").open||$("png").open||$("confirmPrint").open||$("flavors").open||$("picker").open||$("portable").open||$("diagnostics").open)return;
+  if(locked||loadingLogo||pendingJob||document.querySelector("dialog[open]"))return;
   const text=e.clipboardData?.getData("text/plain")||"";
   if(!text.trim()||text.length>5000||sheetRows(text).length<2)return;
   e.preventDefault();

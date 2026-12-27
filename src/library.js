@@ -1,11 +1,13 @@
 // 豆卡与离线程序缓存分开，升级页面时保留。只在用户打开豆卡库或保存时访问。
 const drawer=$("cardDrawer"),cardEditor=$("cardEditor"),cardAsk=$("cardAsk");
 let cardBaseline="",savedCards=[],cardBusy=false,libraryRead=0;
-const cardSignature=()=>JSON.stringify(captureDesign(false));
+const cardSignature=item=>JSON.stringify(captureDesign(false,item));
 window.addEventListener("DOMContentLoaded",()=>{cardBaseline=cardSignature()});
+function hasCardContent(){
+  return !!activeCard||!!logo||[...fieldKeys,"brandName","newNote"].some(id=>$(id).value.trim());
+}
 function hasUnsavedCard(){
-  if(!activeCard&&!logo&&![...fieldKeys,"brandName","newNote"].some(id=>$(id).value.trim()))return false;
-  return cardSignature()!==cardBaseline;
+  return hasCardContent()&&cardSignature()!==cardBaseline;
 }
 $("newCard").onclick=async()=>{
   if(cardBlocked())return;
@@ -28,15 +30,15 @@ function detachCard(clean){
   $("cardStatus").hidden=true;
   $("cardStatus").textContent="";
 }
-function showCardState(){
+function showCardState(signature=cardSignature()){
   $("cardStatus").hidden=false;
-  const state=cardSignature()!==cardBaseline?"修改未保存 · 原卡 ":activeCard.draft?"已存草稿 · ":"已保存 · ";
+  const state=signature!==cardBaseline?"修改未保存 · 原卡 ":activeCard.draft?"已存草稿 · ":"已保存 · ";
   $("cardStatus").textContent=state+activeCard.name;
 }
 function selectCard(card){
   activeCard={id:card.id,revision:card.revision,name:card.name,draft:!!card.draft};
   cardBaseline=cardSignature();
-  showCardState();
+  showCardState(cardBaseline);
 }
 function cardFailure(e){
   if(e.name==="QuotaExceededError")return "本机存储空间不足，未保存。可以先另存 HTML 备份。";
@@ -157,8 +159,9 @@ function cardBlocked(){
 $("libraryOpen").onclick=()=>{
   if(cardBlocked())return;
   $("cardSearch").value="";
-  $("librarySave").disabled=!canSaveDesign();
-  $("librarySave").textContent=issue&&canSaveDesign()?"保存当前草稿":"保存当前豆卡";
+  const saveable=canSaveDesign();
+  $("librarySave").disabled=!saveable;
+  $("librarySave").textContent=issue&&saveable?"保存当前草稿":"保存当前豆卡";
   drawer.showModal();
   $("cardScroll").scrollTop=0;
   refreshLibrary();
@@ -252,7 +255,7 @@ async function loadCard(ref){
     const card=await cardStore("read",ref);
     // 旧卡缺少独立重量或庄园字段，保留原豆名和副标题。
     const v={weight:"",estate:"",...card.values},s=card.settings;
-    if(!s||![...fieldKeys,"brandName","length"].every(k=>typeof v[k]==="string")||
+    if(!s||!designFields.every(k=>typeof v[k]==="string")||
        !["supvan","b1pro"].includes(s.profile)||!markModes.includes(s.mode)||![0,1,2].includes(s.layout)||
        !stockSize(s.stock)||!Number.isInteger(+v.length)||+v.length<30||+v.length>100)
       throw Error("无法读取这张豆卡，当前内容已保留。");
@@ -272,12 +275,7 @@ async function loadCard(ref){
     if(!drawer.open||token!==libraryRead||locked||pendingJob||loadingLogo)return;
     clearUndo();
     profiles[profile]=layout;
-    if(profile!==s.profile){disconnect();$("fallback").hidden=true}
-    clearLogo();
-    for(const id of [...fieldKeys,"length","brandName"])$(id).value=v[id];
-    $("copies").value="1";
-    refreshWidgets();
-    restoreDesign(s.profile==="b1pro"?s:{...s,stock:current},imageData);
+    replaceDesign(s.profile==="b1pro"?s:{...s,stock:current},v,imageData);
     selectCard(card);
     if(s.profile==="b1pro"&&paper!==s.stock){setStock(paper);render()}
     drawer.close();

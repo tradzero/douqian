@@ -1,5 +1,6 @@
 """Build the standalone HTML and the installable PWA with the Python standard library."""
 from hashlib import sha256
+import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -38,7 +39,11 @@ def render():
             code = "/*\n" + license_text + "*/\n" + code
         marker = "/* " + Path(filename).stem.upper() + " */"
         html = insert(html, marker, code)
-    return html
+    # The title, header and diagnostic logs must identify the same release.
+    version = json.loads(read(ROOT / "package.json"))["version"].split("-")[0]
+    major, minor, patch = map(int, version.split("."))
+    display = f"{major}.{minor}" + (f".{patch}" if patch else "")
+    return html.replace("__APP_VERSION__", display)
 
 
 def standalone(html, preferences):

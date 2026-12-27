@@ -1,6 +1,7 @@
 "use strict";
 // 以 8 点/mm 排版。白带上下各 2 mm 为示意留白，实际传输 64 行。
 const ink = (r,g,b) => 30*r+59*g+11*b < 12500;
+const labelFont='-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
 function drawBean(ctx,x,y,size) {
   ctx.save();
   ctx.translate(x,y);
@@ -35,6 +36,23 @@ function logoBitmap(bitmap) {
   }
   if(right<0)throw Error("图中没有可打印的深色区域，请使用浅底深色 Logo。");
   return {source:c,left,top,width:right-left+1,height:bottom-top+1};
+}
+// 两种版式都先铺白底，按同一阈值转为黑白点阵。反白区的 Logo 要有白点才可见。
+function rasterize(g,logoBox,invert=false){
+  const {width,height}=g.canvas;
+  const img=g.getImageData(0,0,width,height),a=img.data;
+  for(let p=0;p<a.length;p+=4){
+    a[p]=a[p+1]=a[p+2]=ink(a[p],a[p+1],a[p+2])?0:255;
+    a[p+3]=255;
+  }
+  g.putImageData(img,0,0);
+  if(logoBox){
+    const {x,y,w,h}=logoBox;
+    for(let row=y;row<y+h;row++)for(let col=x;col<x+w;col++){
+      if(a[(row*width+col)*4]===(invert?255:0))return {img,logoBlank:false};
+    }
+  }
+  return {img,logoBlank:!!logoBox};
 }
 // 保留完整的字符和标点。用字形宽度选择均衡的断点，优先空格、词界和英文大小写交界。
 const clusters=typeof Intl.Segmenter==="function"?new Intl.Segmenter("zh",{granularity:"grapheme"}):null;
@@ -113,7 +131,8 @@ function breakText(g,text,count) {
 // 混合字体时部分画布只返回首段字形的边界。明显小于整行字宽时按整行居中。
 function textBounds(m,size){
   const width=m.actualBoundingBoxLeft+m.actualBoundingBoxRight;
-  return m.width-width>size*.5?{tw:m.width,left:0}:{tw:width,left:m.actualBoundingBoxLeft};
+  const full=m.width-width>size*.5,asc=m.actualBoundingBoxAscent;
+  return {tw:full?m.width:width,left:full?0:m.actualBoundingBoxLeft,asc,th:asc+m.actualBoundingBoxDescent};
 }
 function paint(canvas, item, layout) {
   const w=item.mm*8;
@@ -126,38 +145,37 @@ function paint(canvas, item, layout) {
   g.textBaseline="alphabetic";
   let minHeight=Infinity,overflow=false,problemText="";
   const pad=Math.max(6,Math.round(w*.025));
-  const estateCountry=item.estate&&!item.useTitle&&item.country&&item.bean.startsWith(item.country+" ");
+  const countryPrefix=!item.useTitle&&item.country&&item.bean.startsWith(item.country+" ");
+  const estateCountry=item.estate&&countryPrefix;
   const title=estateCountry?item.bean.slice(item.country.length+1):item.bean;
   const subtitle=item.origin;
-  const meta=[item.process,item.roast].filter(Boolean).join(" · ");
+  const join=(parts,sep=" · ")=>parts.filter(Boolean).join(sep);
+  const meta=join([item.process,item.roast]);
   const date=dateText(item);
   const info=[meta,date,item.notes].filter(Boolean);
-  const face='-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
   const logo=item.logo;
   const brand=item.brand||"";
   let markMax=Math.min(180,Math.round(w*.28));
   let markHeight=layout===2?42:48;
   let symbol=item.icon ? Math.min(48,Math.round(w*.13)) : 0;
   let brandLines=[],logoBox=null,methodLines=item.process?[item.process]:[],titleLines=[title];
-  const join=(parts,sep=" · ")=>parts.filter(Boolean).join(sep);
   const roastDate=join([item.roast,date]);
   const cap=item.headings===false?null:item.captions;
   const fullMeta=cap&&join([cap.process,cap.roast],"  ");
   const fullRoastDate=cap&&join([cap.roast,date]);
+  const canTrack="letterSpacing" in g;
   function type(size,weight=600,space=0){
-    g.font=weight+" "+size+"px "+face;
-    if("letterSpacing" in g)g.letterSpacing=space+"px";
+    g.font=weight+" "+size+"px "+labelFont;
+    if(canTrack)g.letterSpacing=space+"px";
   }
   function fit(text,width,height,weight,limit,spacing=0,fitSpacing=false){
     if(!text||text.length>512)return null;
     for(let size=limit;size>=6;size--){
-      const preferred=size>=13&&("letterSpacing" in g)?spacing:0;
+      const preferred=size>=13&&canTrack?spacing:0;
       for(let tracking=preferred;tracking>=0;tracking--){
         type(size,weight,tracking);
-        const m=g.measureText(text);
-        const {tw,left}=textBounds(m,size);
-        const th=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
-        if(tw<=width-2&&th<=height&&tw>=1&&th>=1)return {m,tw,th,size,left};
+        const {tw,th,left,asc}=textBounds(g.measureText(text),size);
+        if(tw<=width-2&&th<=height&&tw>=1&&th>=1)return {tw,th,size,left,asc};
         if(!fitSpacing||th>height)break;
       }
     }
@@ -167,11 +185,11 @@ function paint(canvas, item, layout) {
     if(!text)return;
     const measured=fit(text,width,height,weight,limit,spacing,fitSpacing);
     if(!measured){overflow=true;problemText=text;return}
-    const {m,tw,th,left}=measured;
+    const {tw,th,left,asc}=measured;
     if(!overflow&&th<minHeight)problemText=text;
     minHeight=Math.min(minHeight,th);
     g.fillText(text,Math.round(x+(width-tw)/2+left),
-      Math.round(y+(height-th)/2+m.actualBoundingBoxAscent));
+      Math.round(y+(height-th)/2+asc));
   }
   function wrap(text,count,weight=600){
     type(20,weight);
@@ -194,8 +212,8 @@ function paint(canvas, item, layout) {
     const minSize=Math.max(15,Math.min(...titleLines.map(v=>fit(v,width,h,700,limit)?.size||0))*.88);
     return names.every(v=>(fit(v,width,h,700,limit)?.size||0)>=minSize)?names:titleLines;
   }
-  function stack(lines,x,y,width,height,weight,maxSize,gap=2) {
-    const h=Math.floor((height-gap*(lines.length-1))/lines.length);
+  function stack(lines,x,y,width,height,weight,maxSize) {
+    const gap=2,h=Math.floor((height-gap*(lines.length-1))/lines.length);
     lines.forEach((s,i)=>line(s,x,y+i*(h+gap),width,h,weight,maxSize));
   }
   if(logo){
@@ -209,8 +227,8 @@ function paint(canvas, item, layout) {
     if(g.measureText(brand).width>markMax-12){
       brandLines=wrap(brand,2,700);
       const twoHeight=()=>smallest(brandLines,markMax-8,(markHeight-10)/2,700,19);
-      if(twoHeight()<12)markMax=Math.min(220,Math.round(w*.31));
-      const two=twoHeight();
+      let two=twoHeight();
+      if(two<12){markMax=Math.min(220,Math.round(w*.31));two=twoHeight()}
       if(two<12){
         const three=wrap(brand,3,700);
         const tall=layout===2?50:52;
@@ -226,12 +244,12 @@ function paint(canvas, item, layout) {
   function rows(values,x,width,labels) {
     if(item.notes&&values.at(-1)===item.notes&&smallest([item.notes],width)<12){
       const compact=item.notes.replace(/\s*·\s*/g,"·");
-      type(14,600);
+      type(14);
       const pair=wrapFlavors(g,compact);
-      const split=values.length<4&&pair.length===2&&smallest([compact],width)<12&&
-        smallest(pair,width,12,600,14)>smallest([compact],width);
-      values=[...values.slice(0,-1),...(split?pair:[compact])];
-      if(cap)labels=[...labels.slice(0,-1),"风味："+(split?pair[0]:compact)];
+      const single=values.length<4&&pair.length===2?smallest([compact],width):Infinity;
+      const flavors=single<12&&smallest(pair,width,12,600,14)>single?pair:[compact];
+      values=[...values.slice(0,-1),...flavors];
+      if(cap)labels=[...labels.slice(0,-1),"风味："+flavors[0]];
     }
     const n=values.length;
     if(!n)return;
@@ -262,13 +280,8 @@ function paint(canvas, item, layout) {
       g.save();
       g.strokeStyle=g.fillStyle;g.lineWidth=2;
       if(item.frame!==false)g.strokeRect(x+1,y+1,symbol-2,markHeight-2);
-      if(brandLines.length===1)line(brand,x+4,y+4,symbol-8,markHeight-8,700,24,0);
-      else if(brandLines.length===3)stack(brandLines,x+4,y+4,symbol-8,markHeight-8,700,17);
-      else{
-        const h=(markHeight-10)/2;
-        line(brandLines[0],x+4,y+4,symbol-8,h,700,19);
-        line(brandLines[1],x+4,33,symbol-8,h,700,19);
-      }
+      if(brandLines.length===1)line(brand,x+4,y+4,symbol-8,markHeight-8,700,24);
+      else stack(brandLines,x+4,y+4,symbol-8,markHeight-8,700,brandLines.length===2?19:17);
       g.restore();
     }else if(item.icon)drawBean(g,x+symbol/2,32,invert?symbol*.83:symbol);
   }
@@ -278,16 +291,17 @@ function paint(canvas, item, layout) {
       return;
     }
     // 品牌替换豆名时也能换行。普通短标题保留原来的位置和字距。
-    if(item.country&&!item.useTitle&&title.startsWith(item.country+" ")){
-      const name=title.slice(item.country.length+1);
-      if(/^["＂“‘「『]/.test(name)&&smallest([title],area,32,700,32)<19){
-        const split=[item.country,name];
-        if(smallest(split,area,18,700,20)>=15){titleLines=split;return}
-      }
+    const name=countryPrefix?title.slice(item.country.length+1):"";
+    const quoted=/^["＂“‘「『]/.test(name),canWrap=item.useTitle||title.length>9;
+    if(!quoted&&!canWrap)return;
+    const single=smallest([title],area,32,700,32);
+    if(quoted&&single<19){
+      const split=[item.country,name];
+      if(smallest(split,area,18,700,20)>=15){titleLines=split;return}
     }
-    if((item.useTitle||title.length>9)&&smallest([title],area,32,700,32)<18){
+    if(canWrap&&single<18){
       const split=wrap(title,2,700);
-      if(smallest(split,area,18,700,20)>smallest([title],area,32,700,32))titleLines=split;
+      if(smallest(split,area,18,700,20)>single)titleLines=split;
     }
   }
   function nameBlock(x,width,invert,extra) {
@@ -329,7 +343,6 @@ function paint(canvas, item, layout) {
     const left=pad+iconRoom, area=w-pad-left;
     const detail=join([subtitle,meta,date],"   ");
     planTitle(area);
-    const cramped=detail&&smallest([detail],area,item.notes?13:17,600,item.notes?15:19)<11.8;
     // 居中版可用两行放置完整字段，避免第一行过满而第二行只有一个风味。
     let detailed=null;
     if(cap&&titleLines.length===1&&detail){
@@ -350,13 +363,9 @@ function paint(canvas, item, layout) {
         if(value>score){detailed=lines;score=value}
       }
     }
-    if(detailed?.length===2){
-      line(displayTitle(area,23,26)[0],left,4,area,23,700,26,1,true);
-      detailed.forEach((s,i)=>line(s,left,31+i*16,area,13,600,15,0));
-    }else if(detailed){
-      line(displayTitle(area,31,35)[0],left,5,area,31,700,35,2,true);
-      line(detailed[0],left,42,area,17,600,19);
-    }else if(cramped||titleLines.length>1){
+    const [first,second]=detailed||[detail,item.notes];
+    const cramped=titleLines.length>1||(!detailed&&detail&&smallest([detail],area,item.notes?13:17,600,item.notes?15:19)<11.8);
+    if(cramped){
       // 按完整字段重排，优先保留处理法整行。内容过多时可用四行。
       const groups=[
         [detail,item.notes],
@@ -387,13 +396,14 @@ function paint(canvas, item, layout) {
       const topHeight=56-choice.length*(h+2);
       stack(displayTitle(area,Math.floor((topHeight+2)/titleLines.length)-2,26),left,4,area,topHeight,700,26);
       choice.forEach((s,i)=>line(s,left,6+topHeight+i*(h+2),area,h,600,17));
-    }else if(item.notes && detail) {
+    }else if(first&&second) {
       line(displayTitle(area,23,26)[0],left,4,area,23,700,26,1,true);
-      line(detail,left,31,area,13,600,15);
-      line(labelled(item.notes,cap?.notes,area,13,15),left,47,area,13,600,15,1,true);
+      line(first,left,31,area,13,600,15);
+      if(detailed)line(second,left,47,area,13,600,15);
+      else line(labelled(second,cap?.notes,area,13,15),left,47,area,13,600,15,1,true);
     } else if(detail || item.notes) {
       line(displayTitle(area,31,35)[0],left,5,area,31,700,35,2,true);
-      line(detail||labelled(item.notes,cap?.notes,area,17,19),left,42,area,17,600,19);
+      line(first||labelled(second,cap?.notes,area,17,19),left,42,area,17,600,19);
     } else {
       line(displayTitle(area,48,50)[0],left,8,area,48,700,50,2,true);
     }
@@ -404,18 +414,20 @@ function paint(canvas, item, layout) {
     let values=info,extra="",edge=pad;
     let labels=cap?[fullMeta,date,cap.notes].filter(Boolean):[];
     const right=()=>w-edge-split-gap;
-    if(item.process&&smallest([meta],right(),15,600,17)<13){
+    if(item.process&&smallest([meta],right())<13){
       gap=6;
       edge=Math.min(pad,7);
       values=[item.process,roastDate,item.notes].filter(Boolean);
       if(cap)labels=[cap.process,fullRoastDate,cap.notes].filter(Boolean);
-      if(smallest([item.process],right())<12.6){
+      const single=smallest([item.process],right());
+      if(single<12.6){
         const pair=wrap(item.process,2);
-        if(pair.length===2&&smallest(pair,right())>smallest([item.process],right())){
+        const pairHeight=pair.length===2?smallest(pair,right()):0;
+        if(pairHeight>single){
           methodLines=pair;
-          if(smallest(pair,right())<11.8){
+          if(pairHeight<11.8){
             const three=wrap(item.process,3);
-            if(three.length===3&&smallest(three,right(),12,600,14)>smallest(pair,right()))methodLines=three;
+            if(three.length===3&&smallest(three,right(),12,600,14)>pairHeight)methodLines=three;
           }
           values=[...methodLines,roastDate,item.notes].filter(Boolean);
           if(cap)labels=[...methodLines,fullRoastDate,cap.notes].filter(Boolean);
@@ -461,19 +473,6 @@ function paint(canvas, item, layout) {
     }
     rows(values,split+gap,right(),labels);
   }
-  const img=g.getImageData(0,0,w,64), a=img.data;
-  for(let p=0;p<a.length;p+=4){
-    const c=ink(a[p],a[p+1],a[p+2])?0:255;
-    a[p]=a[p+1]=a[p+2]=c;a[p+3]=255;
-  }
-  g.putImageData(img,0,0);
-  let logoBlank=false;
-  if(logoBox){
-    const box=logoBox;
-    logoBlank=true;
-    for(let y=box.y;y<box.y+box.h&&logoBlank;y++)for(let x=box.x;x<box.x+box.w;x++){
-      if(a[(y*w+x)*4]===(layout===2?255:0)){logoBlank=false;break}
-    }
-  }
+  const {img,logoBlank}=rasterize(g,logoBox,layout===2);
   return {img,minHeight,overflow,problemText,logoBlank,brandLines,methodLines,titleLines};
 }

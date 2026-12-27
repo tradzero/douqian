@@ -28,14 +28,11 @@ function paperSize(){
   if(!paper)throw Error("标签纸尺寸异常");
   return paper;
 }
+// 点阵字高低于 min 时阻止打印，低于 warn 时提醒。预览、导入和抬头回退共用标准。
+const typeHeights={supvan:{min:8,warn:12},b1pro:{min:12,warn:17}};
 function labelPaint(canvas,item,style){
   if(!isB1())return paint(canvas,item,style);
-  // 优先保留抬头，只有实际字高不足时才重排为精简版。
-  if(item.headings!==false){
-    const grid=paintCard(canvas,item,style,true);
-    if(!grid.overflow&&grid.minHeight>=12)return grid;
-  }
-  return paintCard(canvas,item,style,false);
+  return paintCard(canvas,item,style,item.headings!==false);
 }
 function paintCard(canvas,item,style,detailed){
   const {w,h}=paperSize();
@@ -50,32 +47,29 @@ function paintCard(canvas,item,style,detailed){
   const date=dateText(item);
   const notes=item.notes;
   const reverse=style===2,frame=item.frame!==false;
-  const face='-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
-  let section="",problemField="",minHeight=Infinity,overflow=false,logoBlank=false,logoBox=null,brandLines=[],titleLines=[],methodLines=[];
-  function font(px,weight){g.font=weight+" "+px+"px "+face}
+  let section="",problemField="",minHeight=Infinity,overflow=false,logoBox=null,brandLines=[],titleLines=[],methodLines=[];
+  function font(px,weight){g.font=weight+" "+px+"px "+labelFont}
   // 以字形实际着墨区域而非字距框为准，把每一行放在同一条中轴线上。
   function fit(text,bw,bh,maxSize,weight,wrap){
     if(!text||text.length>512||bw<8||bh<8){overflow=true;problemField=section;return null}
-    font(28,weight);
     const variants=[[text]];
-    if(g.measureText(text).width*maxSize/28>bw&&bh>=32)
-      variants.push(wrap?wrap():breakText(g,text,2));
+    if(bh>=32){
+      font(28,weight);
+      if(g.measureText(text).width*maxSize/28>bw)variants.push(wrap?wrap():breakText(g,text,2));
+    }
     let best;
     for(const parts of variants){
       if(parts.length>1&&best?.size>=maxSize*.82)continue;
       const gap=parts.length===2?Math.max(4,Math.round(bh*.085)):0;
       const lane=(bh-gap)/parts.length;
-      let size=Math.floor(Math.min(lane*1.12,maxSize));
-      font(size,weight);
-      const base=Math.max(...parts.map(s=>g.measureText(s).width));
-      if(base>bw)size=Math.min(size,Math.ceil(size*bw/base)+3);
+      const initial=Math.floor(Math.min(lane*1.12,maxSize));
+      font(initial,weight);
+      const metrics=parts.map(s=>g.measureText(s));
+      const base=Math.max(...metrics.map(m=>m.width));
+      let size=base>bw?Math.min(initial,Math.ceil(initial*bw/base)+3):initial;
       for(;size>=8;size--){
-        font(size,weight);
-        const box=parts.map(v=>{
-          const m=g.measureText(v);
-          return {v,...textBounds(m,size),asc:m.actualBoundingBoxAscent,
-            th:m.actualBoundingBoxAscent+m.actualBoundingBoxDescent};
-        });
+        if(size!==initial)font(size,weight);
+        const box=parts.map((v,i)=>({v,...textBounds(size===initial?metrics[i]:g.measureText(v),size)}));
         if(box.every(b=>b.tw>0&&b.tw<=bw-2&&b.th<=lane&&b.th>0)){
           if(!best||size>best.size*1.12)best={size,parts,gap,box,weight,tw:Math.max(...box.map(b=>b.tw)),th:box.reduce((n,b)=>n+b.th,0)+gap};
           break;
@@ -85,15 +79,18 @@ function paintCard(canvas,item,style,detailed){
     if(!best){overflow=true;problemField=section}
     return best;
   }
-  function draw(block,y,invert=false,center=w/2){
+  function trackHeight(height){
+    if(!overflow&&height<minHeight)problemField=section;
+    minHeight=Math.min(minHeight,height);
+  }
+  function draw(block,y,invert=false){
     if(!block)return [];
     font(block.size,block.weight);
     g.fillStyle=invert?"#fff":"#000";
     let top=y-block.th/2;
     for(const b of block.box){
-      if(!overflow&&b.th<minHeight)problemField=section;
-      minHeight=Math.min(minHeight,b.th);
-      g.fillText(b.v,Math.round(center-b.tw/2+b.left),Math.round(top+b.asc));
+      trackHeight(b.th);
+      g.fillText(b.v,Math.round(w/2-b.tw/2+b.left),Math.round(top+b.asc));
       top+=b.th+block.gap;
     }
     return block.parts;
@@ -102,29 +99,28 @@ function paintCard(canvas,item,style,detailed){
   // 一个字段由轻一些的抬头和正文组成。每一行单独试排，不让长备注压小其他行。
   const cell=(label,value)=>value?{label:detailed&&label?label+"：":"",value}:null;
   const gap=portrait?38:28;
-  function group(cells,size,weight,ratio,space){
+  function group(cells,size,weight,ratio){
     const runs=[];
     let total=0;
     function add(text,px,bold,margin){
       font(px,bold);
-      const m=g.measureText(text),{tw,left}=textBounds(m,px);
+      const {tw,left,asc,th}=textBounds(g.measureText(text),px);
       total+=margin;
-      runs.push({text,size:px,weight:bold,x:total+left,asc:m.actualBoundingBoxAscent,
-        th:m.actualBoundingBoxAscent+m.actualBoundingBoxDescent});
+      runs.push({text,size:px,weight:bold,x:total+left,asc,th});
       total+=tw;
     }
     for(const {label,value} of cells){
-      const margin=runs.length?space:0;
+      const margin=runs.length?gap:0;
       // 安卓中文字体的「重量」在 19 px 时实际只有 16 点高，短抬头尽量留足 20 px。
       if(label)add(label,Math.min(size,Math.max(20,Math.round(size*ratio))),500,margin);
       add(value,size,weight,label?Math.round(size*.12):margin);
     }
     return {runs,total,height:Math.max(...runs.map(r=>r.th))};
   }
-  function inline(cells,bw,bh,limit,weight,ratio,space){
+  function inline(cells,bw,bh,limit,weight,ratio){
     let size=Math.floor(Math.min(limit,bh*1.12));
     while(size>=12){
-      const line=group(cells,size,weight,ratio,space);
+      const line=group(cells,size,weight,ratio);
       if(line.total<=bw-2&&line.height<=bh&&line.runs.every(r=>r.th>0))return line;
       size=Math.min(size-1,Math.ceil(size*bw/line.total)+1);
     }
@@ -133,8 +129,7 @@ function paintCard(canvas,item,style,detailed){
   function output(line,mid){
     g.fillStyle="#000";
     for(const r of line.runs){
-      if(!overflow&&r.th<minHeight)problemField=section;
-      minHeight=Math.min(minHeight,r.th);
+      trackHeight(r.th);
       font(r.size,r.weight);
       g.fillText(r.text,Math.round((w-line.total)/2+r.x),Math.round(mid-r.th/2+r.asc));
     }
@@ -142,7 +137,7 @@ function paintCard(canvas,item,style,detailed){
   const sections=[];
   const add=(key,normal,tall,cells=[],name="")=>sections.push({key,units:portrait?tall:normal,cells,name});
   const values=cells=>cells.map(c=>c.label+c.value).join("　");
-  const fits=(cells,px,space=gap)=>group(cells,px,600,.8,space).total<=width-6;
+  const fits=(cells,px)=>group(cells,px,600,.8).total<=width-6;
   const detailSize=portrait?37:26,footSize=portrait?24:20;
   const detailRows=[];
   function detail(name,...inputs){
@@ -177,7 +172,8 @@ function paintCard(canvas,item,style,detailed){
     const flavor=[cell("风味",notes)];
     // 空间不足时先收去间隔号两侧的空格，始终保留风味之间的「·」。
     if(!fits(flavor,detailSize))flavor[0].value=notes.replace(/\s*·\s*/g,"·");
-    add("notes",fits(flavor,25)?50:74,fits(flavor,34)?98:135,flavor);
+    const single=fits(flavor,portrait?34:25);
+    add("notes",single?50:74,single?98:135,flavor);
   }
   const {variety,altitude,remark,weight}=item.details;
   detail("品种或海拔",cell("品种",variety),cell("海拔",altitude));
@@ -223,7 +219,7 @@ function paintCard(canvas,item,style,detailed){
         const l=item.logo,ratio=Math.min((width-10)/l.width,space/l.height);
         const lw=Math.max(1,Math.floor(l.width*ratio)),lh=Math.max(1,Math.floor(l.height*ratio));
         const x=Math.round((w-lw)/2),y=Math.round(mid-lh/2);
-        logoBox={x,y,lw,lh};
+        logoBox={x,y,w:lw,h:lh};
         g.drawImage(l.source,l.left,l.top,l.width,l.height,x,y,lw,lh);
       }else{
         const inset=frame?Math.min(portrait?11:7,Math.floor(space*.18)):1;
@@ -250,7 +246,7 @@ function paintCard(canvas,item,style,detailed){
       const limit=flavor?(portrait?51:34):foot?footSize:detailSize;
       const bold=flavor?700:foot?500:600;
       const bh=lane*(flavor ? .76 : .79);
-      const line=inline(cells,width-4,bh,limit,bold,flavor ? .67 : .8,gap);
+      const line=inline(cells,width-4,bh,limit,bold,flavor ? .67 : .8);
       if(line&&(!flavor&&lane<limit*2||line.runs.at(-1).size>=limit*.71)){
         output(line,mid);
       }else{
@@ -263,12 +259,8 @@ function paintCard(canvas,item,style,detailed){
     }
     top+=lane;
   }
-  const img=g.getImageData(0,0,w,h),d=img.data;
-  for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=ink(d[i],d[i+1],d[i+2])?0:255;
-  g.putImageData(img,0,0);
-  if(logoBox){
-    const {x,y,lw,lh}=logoBox;logoBlank=true;
-    for(let r=y;r<y+lh&&logoBlank;r++)for(let c=x;c<x+lw;c++)if(!d[(r*w+c)*4]){logoBlank=false;break}
-  }
+  // 抬头挤小了正文时重排一次，只把最终版转为黑白点阵。
+  if(detailed&&(overflow||!(minHeight>=typeHeights.b1pro.min)))return paintCard(canvas,item,style,false);
+  const {img,logoBlank}=rasterize(g,logoBox);
   return {img,minHeight,overflow,problemField,logoBlank,brandLines,titleLines,methodLines};
 }

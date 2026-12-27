@@ -1,5 +1,5 @@
 // 只存待核对的进度。字段、设备名、点阵与通信内容不进入这份记录。
-const APP_VERSION="1.25";
+const APP_VERSION="__APP_VERSION__";
 let runningJob=null,sessionNo=0;
 const pendingLocal=new Map();
 const summary=[];
@@ -77,12 +77,11 @@ function startSheet(job){
   else checkpoint(job,"尝试启动 0x13");
 }
 function beginCommit(job){
-  job.commitSent=true;job.commitWritten=false;
+  job.commitSent=true;
   job.commitName=job.profile==="supvan"?"第 "+job.block+"/"+job.blocks.length+" 块 0x10":"整批 0xE3";
   checkpoint(job,job.commitName+" 尝试提交，写入未确认");
 }
 function commitWritten(job){
-  job.commitWritten=true;
   checkpoint(job,job.commitName+" 写入完成，等待设备应答");
 }
 function syncRunBar(text){

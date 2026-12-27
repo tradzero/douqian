@@ -1,4 +1,12 @@
-// 保存后的文件只包含一份编辑器。反复另存时替换同一组字段，不嵌套以前的网页。
+// 载入、撤销和恢复原样共用表单恢复流程。豆卡库的原卡标记由调用方处理。
+function replaceDesign(settings,values,readyLogo){
+  if(profile!==settings.profile){disconnect();$("fallback").hidden=true}
+  clearLogo();
+  for(const id of designFields)$(id).value=values?values[id]:$(id).defaultValue;
+  $("copies").value="1";
+  refreshWidgets();
+  restoreDesign(settings,readyLogo);
+}
 function restoreDesign(saved,readyLogo=null){
   profile=saved.profile==="b1pro"?"b1pro":"supvan";
   setStock(saved.stock||"50x30");
@@ -29,8 +37,8 @@ function restoreDesign(saved,readyLogo=null){
   render();
 }
 // 明确列出可保存的字段，两个入口都不包含蓝牙信息、日志、份数或粘贴原文。
-function captureDesign(withImage=true){
-  const item=readItem(),values={};
+function captureDesign(withImage=true,item=readItem()){
+  const values={};
   for(const id of fieldKeys)values[id]=$(id).value;
   values.notes=item.notes;
   values.length=$("length").value;
@@ -40,7 +48,7 @@ function captureDesign(withImage=true){
     logo:withImage?(item.logo?.source.toDataURL("image/png")||""):(item.branded?logoVersion:0)};
   return {values,settings};
 }
-function exportDesign(){
+function exportDesign(item=readItem()){
   const page=portableTemplate.cloneNode(true),field=id=>page.querySelector("#"+id);
   for(const node of page.querySelectorAll("[data-pwa]"))node.remove();
   const csp=page.querySelector('meta[http-equiv="Content-Security-Policy"]');
@@ -48,7 +56,7 @@ function exportDesign(){
     csp.content=csp.dataset.portable;
     delete csp.dataset.portable;
   }
-  const item=readItem(),{values,settings}=captureDesign();
+  const {values,settings}=captureDesign(true,item);
   for(const [id,value] of Object.entries(values))field(id).setAttribute("value",value);
   field("bootNote").dataset.design=JSON.stringify(settings);
   field("staticLabel").removeAttribute("src");
@@ -71,8 +79,9 @@ $("savePage").onclick=()=>{
   releaseDownload();
   try{
     const link=$("downloadPage");
-    const name=(readItem().bean||"未命名草稿").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_");
-    designUrl=URL.createObjectURL(new Blob([exportDesign()],{type:"text/html;charset=utf-8"}));
+    const item=readItem();
+    const name=(item.bean||"未命名草稿").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_");
+    designUrl=URL.createObjectURL(new Blob([exportDesign(item)],{type:"text/html;charset=utf-8"}));
     link.download="豆签-"+name+"-"+paperSize().name.replace(/ /g,"")+".html";
     link.href=designUrl;
     $("portable").showModal();

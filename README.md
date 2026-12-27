@@ -2,7 +2,7 @@
 
 粘贴一份豆单，核对黑白点阵，再通过蓝牙打印。支持单文件 HTML 和可离线启动的 PWA。编辑、排版、保存豆卡都在本机完成。
 
-**v1.25 β**　[安装与更新](docs/安装说明.md) · [试用豆单](#试用豆单) · [开发与测试](#开发与测试)
+**v1.26 β**　[安装与更新](docs/安装说明.md) · [试用豆单](#试用豆单) · [开发与测试](#开发与测试)
 
 | 机型 | 纸张 | 打印方式 |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ v1.21 已在 Android 上用 B1 Pro（型号字段 `0x1001`，版本字段 3.2）
 
 `src/page.html` 与 `src/style.css` 定义界面。`src/render.js` 和 `src/card.js` 生成两种机型的点阵。`src/protocol.js` 和 `src/b1.js` 负责蓝牙通信，`src/safety.js` 记录任务进度。`src/pwa/` 提供离线缓存与安装资源，`tools/launch.py` 是本地启动器。
 
-测试另需 Node.js 和 npm。开发环境使用 Node.js 24 和 macOS 中文字体。其他系统的字体度量可能不同。
+构建时从 `package.json` 读取版本号，用于页面标题、页眉和诊断日志。测试另需 Node.js 和 npm。开发环境使用 Node.js 24 和 macOS 中文字体。其他系统的字体度量可能不同。
 
 ```sh
 npm ci --ignore-scripts

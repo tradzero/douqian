@@ -30,4 +30,26 @@ async function late(driver,retry){
   assert.equal(listeners.size,0);
   console.log("PASS",driver,retry?"late resolution during retry":"cleanup orphaned connection")
 }
-(async()=>{for(const d of ["Printer","B1Printer"])for(const retry of [false,true])await late(d,retry)})().catch(e=>{console.error(e);process.exitCode=1})
+// 缓冲区腾空后能继续传图，开始前和结束后还要等打印机空闲。
+async function checkStages(){
+  const Printer=vm.runInContext("Printer",env);
+  const driver=new Printer(null,()=>{},()=>{});
+  for(const [stage,buffer,expected] of [
+    ["check",false,[100]],["buffer",false,[]],["buffer",true,[100]],["finish",false,[500,500]]
+  ]){
+    const delays=[];
+    env.setTimeout=(fn,ms)=>{delays.push(ms);fn()};
+    let calls=0;
+    driver.status=async()=>({busy:++calls===1,buffer:buffer&&calls===1,printing:false});
+    await driver.waitFor(stage);
+    assert.deepEqual(delays,expected,stage);
+    assert.equal(calls,stage==="buffer"&&!buffer?1:2);
+  }
+  driver.status=async()=>({printing:true});
+  await assert.rejects(driver.waitFor("check"),/已有打印任务/);
+  console.log("PASS separate buffer and idle checks");
+}
+(async()=>{
+  for(const d of ["Printer","B1Printer"])for(const retry of [false,true])await late(d,retry);
+  await checkStages();
+})().catch(e=>{console.error(e);process.exitCode=1})

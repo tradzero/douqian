@@ -23,6 +23,11 @@ offline_files = json.loads(re.search(r"const resources=(\[.*?\]);", worker).grou
 assert set(offline_files) == launcher["FILES"] - {"sw.js"}
 single = (dist / "豆签-双机试用版.html").read_text(encoding="utf-8")
 app = (site / "index.html").read_text(encoding="utf-8")
+release = json.loads(Path("package.json").read_bytes())["version"].split("-")[0]
+display = re.sub(r"\.0$", "", release)
+for html in (single, app):
+    assert "__APP_VERSION__" not in html and f'const APP_VERSION="{display}"' in html
+    assert f"v{display} β</title>" in html and f"<small>v{display} β</small>" in html
 assert 'data-pwa src="./pwa.js"' in app and '<script data-pwa' not in single
 for notice in ("LICENSE", "third_party/niimbot-web-bluetooth/LICENSE"):
     license_text = Path(notice).read_text(encoding="utf-8")

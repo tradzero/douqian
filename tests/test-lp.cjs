@@ -351,7 +351,8 @@ async function run(test){
  }
  assert(commands.filter(x=>x===0x13).length<=1);
  const success=['ok','2 blocks','status fragmented','command fragmented','all replies fragmented','post-write reply','delay buffer','overlap','skip connect','23 byte ack'].includes(test);
- assert.match(el.log.textContent,/任务摘要\n.*豆签 v1\.25/);
+ const version=el.log.textContent.match(/任务摘要\n.*豆签 v([\d.]+) · /)?.[1];
+ assert.equal(version,vm.runInContext("APP_VERSION",ctx));
  if(test==='corrupt second ack'){
    assert.match(el.message.textContent,/校验值不匹配/);
    assert.match(el.message.textContent,/已收到 1 \/ 7 个图像包应答/);

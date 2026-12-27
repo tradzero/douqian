@@ -50,63 +50,64 @@ class B1Printer extends Printer{
   constructor(...args){
     super(...args);
     this.buffer=[];this.highRow=-1;this.rowPacket=0;this.polling=false;
-    this.receive=e=>{
-      const v=e.target.value,buffered=this.buffer.length;
-      try{
-        const part=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
-        // 独立的四零通知可能落在传图或提交后的页数轮询期间。
-        // 不动残帧、待答命令和超时，尤其不能代替任何一条确认。
-        const phase=this.rowPacket?"点阵第 "+this.rowPacket+" 包":this.polling?"页数轮询":"";
-        const waiting=this.pending?.expect;
-        if(phase&&(!this.pending||this.polling&&waiting===0xb3)&&!buffered&&part.length===4&&part.every(x=>x===0)){
-          this.log("RX  00 00 00 00 · "+phase+" · 独立通知");
-          return;
+  }
+  receive(event){
+    const v=event.target.value,buffered=this.buffer.length;
+    try{
+      const part=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
+      // 独立的四零通知可能落在传图或提交后的页数轮询期间。
+      // 不动残帧、待答命令和超时，尤其不能代替任何一条确认。
+      const phase=this.rowPacket?"点阵第 "+this.rowPacket+" 包":this.polling?"页数轮询":"";
+      const waiting=this.pending?.expect;
+      if(phase&&(!this.pending||this.polling&&waiting===0xb3)&&!buffered&&part.length===4&&part.every(x=>x===0)){
+        this.log("RX  00 00 00 00 · "+phase+" · 独立通知");
+        return;
+      }
+      this.buffer.push(...part);
+      const q=this.buffer;
+      while(q.length>=4){
+        if(q[0]===3&&q[1]===85&&q[2]===85&&q[3]===0xc2){q.shift();if(q.length<4)return}
+        if(q[0]!==85||q[1]!==85){
+          // 只记录帧头，避免把迟到的纸卷 UID、序列号等载荷写进日志。
+          this.log("RX  "+(phase||"指令通信")+" · "+(waiting?"等待 0x"+hex([waiting]):"无待答命令")+
+            " · 通知 "+v.byteLength+" 字节 · 已缓存 "+buffered+" 字节 · 异常帧头 "+
+            (phase?hex(q.slice(0,4)):"已省略"));
+          throw Error("精臣回包帧头异常");
         }
-        this.buffer.push(...part);
-        const q=this.buffer;
-        while(q.length>=4){
-          if(q[0]===3&&q[1]===85&&q[2]===85&&q[3]===0xc2){q.shift();if(q.length<4)return}
-          if(q[0]!==85||q[1]!==85){
-            // 只记录帧头，避免把迟到的纸卷 UID、序列号等载荷写进日志。
-            this.log("RX  "+(phase||"指令通信")+" · "+(waiting?"等待 0x"+hex([waiting]):"无待答命令")+
-              " · 通知 "+v.byteLength+" 字节 · 已缓存 "+buffered+" 字节 · 异常帧头 "+
-              (phase?hex(q.slice(0,4)):"已省略"));
-            throw Error("精臣回包帧头异常");
-          }
-          const length=q[3]+7;
-          if(q.length<length)return;
-          const b=q.splice(0,length),cmd=b[2],data=b.slice(4,-3);
-          if(b[length-1]!==170||b[length-2]!==170||b.slice(2,-2).reduce((x,y)=>x^y,0)!==0)
-            throw Error("精臣回包校验失败");
-          if(cmd===0xd3&&[2,3].includes(data.length)){
-            this.log("RX  "+hex(b)+" · 行号 "+readBE(data));
-            this.highRow=Math.max(this.highRow,readBE(data));continue;
-          }
-          if(cmd===0x1b){
-            this.log("RX  0x1B · 纸卷信息 "+data.length+" 字节");
-            // 可选读取超时后，迟到的 RFID 回包不能冒充其他命令的确认。
-            if(this.pending?.expect!==cmd)continue;
-          }else this.log("RX  "+hex(b));
-          if(cmd===0xdb||cmd===0)throw Error("精臣打印机报错 0x"+hex([cmd])+" · "+hex(data));
-          if(cmd===0xb3){
-            // 0x1001 / 3.2 实测 B3 0B。0xE4 后轮询出现 00 01 00 00 00，
-            // 此时仍须等页计数和进度，不以扩展位确认张数。
-            this.lastStatus=hex(data);
-            if(![4,8,10,11].includes(data.length)||data[2]>100||data[3]>100)
-              throw Error("精臣页状态格式异常（0xB3 · "+data.length+" 字节）");
-            if(data.length===10&&data[6])throw Error("精臣状态异常 "+data[6]);
-            if(data.length===11&&data.slice(6).some((value,i)=>
-              value!==0&&!(this.pending?.expect===0xb3&&i===1&&value===1)))
-              throw Error("精臣 0xB3 扩展状态未识别 · "+hex(data.slice(6)));
-            // 启动后的查询可以晚于 0x13 返回。只记录该状态，不能代替 0x14 确认纸张。
-            if(this.pending?.expect!==0xb3)continue;
-          }
-          if(this.pending?.expect!==cmd||this.pending.done)throw Error("精臣意外应答 0x"+hex([cmd]));
-          this.pending.done=true;
-          this.pending.resolve(data);
+        const length=q[3]+7;
+        if(q.length<length)return;
+        const b=q.splice(0,length),cmd=b[2],data=b.slice(4,-3);
+        if(b[length-1]!==170||b[length-2]!==170||b.slice(2,-2).reduce((x,y)=>x^y,0)!==0)
+          throw Error("精臣回包校验失败");
+        if(cmd===0xd3&&[2,3].includes(data.length)){
+          const row=readBE(data);
+          this.log("RX  "+hex(b)+" · 行号 "+row);
+          this.highRow=Math.max(this.highRow,row);continue;
         }
-      }catch(err){this.fail(err)}
-    };
+        if(cmd===0x1b){
+          this.log("RX  0x1B · 纸卷信息 "+data.length+" 字节");
+          // 可选读取超时后，迟到的 RFID 回包不能冒充其他命令的确认。
+          if(this.pending?.expect!==cmd)continue;
+        }else this.log("RX  "+hex(b));
+        if(cmd===0xdb||cmd===0)throw Error("精臣打印机报错 0x"+hex([cmd])+" · "+hex(data));
+        if(cmd===0xb3){
+          // 0x1001 / 3.2 实测 B3 0B。0xE4 后轮询出现 00 01 00 00 00，
+          // 此时仍须等页计数和进度，不以扩展位确认张数。
+          this.lastStatus=hex(data);
+          if(![4,8,10,11].includes(data.length)||data[2]>100||data[3]>100)
+            throw Error("精臣页状态格式异常（0xB3 · "+data.length+" 字节）");
+          if(data.length===10&&data[6])throw Error("精臣状态异常 "+data[6]);
+          if(data.length===11&&data.slice(6).some((value,i)=>
+            value!==0&&!(this.pending?.expect===0xb3&&i===1&&value===1)))
+            throw Error("精臣 0xB3 扩展状态未识别 · "+hex(data.slice(6)));
+          // 启动后的查询可以晚于 0x13 返回。只记录该状态，不能代替 0x14 确认纸张。
+          if(this.pending?.expect!==0xb3)continue;
+        }
+        if(this.pending?.expect!==cmd||this.pending.done)throw Error("精臣意外应答 0x"+hex([cmd]));
+        this.pending.done=true;
+        this.pending.resolve(data);
+      }
+    }catch(err){this.fail(err)}
   }
   assertLive(){
     if(this.dead)throw this.reason;
@@ -202,7 +203,6 @@ class B1Printer extends Printer{
     checkJobRoll(job,fresh);
     guardStart(job);
     progress("B1 Pro 已识别，正在设置间隙纸和浓度…");
-    job.configuring=true;
     await this.accepted(0x21,[3],0x31);
     await this.accepted(0x23,[1],0x33);
     this.assertLive();
@@ -228,7 +228,6 @@ class B1Printer extends Printer{
     this.rowPacket=0;
     beginCommit(job);
     await this.accepted(0xe3,[1],0xe4,12000,()=>commitWritten(job));
-    job.committed=1;
     this.polling=true;
     checkpoint(job,"整批已提交，等待页数");
     progress("等待 B1 Pro 确认打印页数…");

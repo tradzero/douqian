@@ -5,7 +5,7 @@ function clearUndo(){
   $("undoBar").hidden=true;
 }
 function captureUndo(action){
-  if(!activeCard&&!logo&&![...fieldKeys,"brandName","newNote"].some(id=>$(id).value.trim()))return;
+  if(!hasCardContent())return;
   const {values,settings}=captureDesign(false);
   values.brandName=$("brandName").value;
   settings.logo="";
@@ -18,12 +18,8 @@ $("undoEdit").onclick=async()=>{
   if(!await askCard("撤销替换？","恢复上一次替换前的内容和版式，之后的编辑会被放弃。","撤销替换"))return;
   if(!undoEdit||cardBlocked())return;
   const saved=undoEdit;
-  if(profile!==saved.settings.profile){disconnect();$("fallback").hidden=true}
-  clearUndo();clearLogo();detachCard(false);
-  for(const [id,val] of Object.entries(saved.values))$(id).value=val;
-  $("copies").value="1";
-  refreshWidgets();
-  restoreDesign(saved.settings,saved.logo);
+  clearUndo();detachCard(false);
+  replaceDesign(saved.settings,saved.values,saved.logo);
   activeCard=saved.activeCard;
   cardBaseline=saved.dirty?saved.baseline:cardSignature();
   if(activeCard)showCardState();

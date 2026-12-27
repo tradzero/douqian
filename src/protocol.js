@@ -81,8 +81,9 @@ function decodeStatus(a) {
   if(faults.length)throw Error("设备报告"+faults.join("、"));
   return {buffer:!!(a[14]&1),busy:!!(a[15]&4),printing:!!(a[16]&64)};
 }
+const isIdle=s=>!s.printing&&!s.buffer&&!s.busy;
 function requireIdle(s){
-  if(s.printing||s.buffer||s.busy)throw Error("打印机正在工作，请等待空闲。若上次传输中断且仍显示「蓝牙打印中」，请按机身【取消】键");
+  if(!isIdle(s))throw Error("打印机正在工作，请等待空闲。若上次传输中断且仍显示「蓝牙打印中」，请按机身【取消】键");
 }
 class BleTimeout extends Error {}
 async function timed(promise,ms,what) {
@@ -100,23 +101,25 @@ class Printer {
   constructor(device,log,lost){
     this.device=device;this.log=log;this.lost=lost;this.dead=false;
     this.onDisconnect=()=>this.fail(Error("蓝牙连接已断开"));
-    this.receive=event=>{
-      const v=event.target.value;
-      const piece=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
-      this.log("RX  "+hex(piece));
-      const p=this.pending;
-      if(!p||!p.lastWrite||p.done){this.fail(Error("收到额外或提前的应答"));return}
-      p.raw.push(...piece);
-      if(p.raw.length<4)return;
-      const n=u16(p.raw,2)+4;
-      if(n<8||n>512||p.raw[0]!==126||p.raw[1]!==90||p.raw.length>n){
-        this.fail(Error("回包帧头或长度异常"));return;
-      }
-      if(p.raw.length===n){
-        try{p.done=true;p.resolve(checkFrame(Uint8Array.from(p.raw),p.frame))}
-        catch(e){this.fail(e)}
-      }
-    };
+    // 按机型绑定通知处理方法，注册和移除监听时使用同一回调。
+    this.receive=this.receive.bind(this);
+  }
+  receive(event){
+    const v=event.target.value;
+    const piece=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
+    this.log("RX  "+hex(piece));
+    const p=this.pending;
+    if(!p||!p.lastWrite||p.done){this.fail(Error("收到额外或提前的应答"));return}
+    p.raw.push(...piece);
+    if(p.raw.length<4)return;
+    const n=u16(p.raw,2)+4;
+    if(n<8||n>512||p.raw[0]!==126||p.raw[1]!==90||p.raw.length>n){
+      this.fail(Error("回包帧头或长度异常"));return;
+    }
+    if(p.raw.length===n){
+      try{p.done=true;p.resolve(checkFrame(Uint8Array.from(p.raw),p.frame))}
+      catch(e){this.fail(e)}
+    }
   }
   fail(err) {
     if(this.dead)return;
@@ -229,14 +232,12 @@ class Printer {
   async status(){return decodeStatus(await this.exchange(command(0x11)))}
   async waitFor(stage){
     const final=stage==="finish", check=stage==="check";
-    const limit=final?40:check?10:40;
+    const limit=check?10:40;
     for(let i=0;i<limit;i++){
       if(i||final)await sleep(final?500:100);
       const state=await this.status();
       if(check&&state.printing)throw Error("设备已有打印任务");
-      if(final||check) {
-        if(!state.printing&&!state.buffer&&!state.busy)return;
-      }else if(!state.buffer)return;
+      if((final||check)?isIdle(state):!state.buffer)return;
     }
     throw Error(final?"等待打印机空闲超时":check?"设备检查超时":"等待缓冲区超时");
   }
@@ -254,7 +255,7 @@ class Printer {
     // 复用同一份点阵。每张均完成原有单张握手，等到空闲才开始下一张。
     while(job.completed<job.copies&&!job.stopAfter){
       job.started=false;job.commitSent=false;job.acknowledged=0;
-      job.block=0;job.committed=0;job.commitWritten=false;
+      job.block=0;job.committed=0;
       guardStart(job);
       progress("正在检查设备和耗材…");
       requireIdle(await this.status());
@@ -274,11 +275,11 @@ class Printer {
         job.block++;
         await sleep(20);
         await this.waitFor("buffer");
-        job.stage="第 "+job.block+"/"+job.blocks.length+" 块";
-        this.trace?.(job.stage+" · "+(frames.length-2)+" 包");
+        const stage="第 "+job.block+"/"+job.blocks.length+" 块";
+        this.trace?.(stage+" · "+(frames.length-2)+" 包");
         await this.exchange(frames[0]);
         for(const packet of frames.slice(1,-1)){
-          progress("正在发送点阵 · "+(++count)+" / "+job.packets+" 包"+(job.blocks.length>1?" · "+job.stage:""));
+          progress("正在发送点阵 · "+(++count)+" / "+job.packets+" 包"+(job.blocks.length>1?" · "+stage:""));
           await this.exchange(packet);
           job.acknowledged=count;
         }

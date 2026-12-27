@@ -14,7 +14,8 @@ const el={},make=id=>{
 const get=id=>el[id]??=make(id);
 const layouts=[0,1,2].map(()=>{const canvas=make('canvas');return {...make('layout'),querySelector:s=>s==='canvas'?canvas:{}}});
 get('layouts').querySelectorAll=()=>layouts;
-const env=vm.createContext({window:{isSecureContext:true,addEventListener(){}},navigator:{userAgent:'Android'},
+const narrowViewport={matches:false,addEventListener(type,fn){if(type==='change')this.notify=fn}};
+const env=vm.createContext({window:{isSecureContext:true,addEventListener(){},matchMedia:()=>narrowViewport},navigator:{userAgent:'Android'},
   document:{getElementById:get,createElement:make,querySelector:()=>make('tape')},setTimeout,clearTimeout});
 vm.runInContext(scripts,env);
 require('./sample.cjs')(env,true);
@@ -38,6 +39,50 @@ function sample(name,i){
   return {...r,text:lines.map(l=>l[0]).join('|'),drawn:lines.slice()};
 }
 function all(name){return [0,1,2].map(i=>sample(name,i))}
+// 日期输入会先触发自身的处理，再冒泡到表单。宽屏恢复时所有缩略图都要用新内容。
+{
+  const paint=env.labelPaint;
+  let calls=0;
+  env.labelPaint=(...args)=>{calls++;return paint(...args)};
+  for(const button of [el.b1Switch,el.lpSwitch]){
+    button.onclick();
+    narrowViewport.matches=true;
+    narrowViewport.notify(narrowViewport);
+    el.calendar.value='2024-02-29';
+    el.withYear.checked=true;
+    for(const target of [el.calendar,el.withYear,el.unknownDate]){
+      if(target===el.unknownDate)target.checked=true;
+      calls=0;
+      target.oninput();
+      el.fields.oninput({target});
+      assert.equal(calls,1,target.id);
+      assert.equal(el.roasted.value,target===el.unknownDate?'未知':'2024-02-29');
+    }
+    calls=0;
+    el.bean.value+=' A';
+    el.fields.oninput({target:el.bean});
+    assert.equal(calls,1);
+    narrowViewport.matches=false;
+    narrowViewport.notify(narrowViewport);
+    assert.equal(calls,3);
+    for(const [i,tile] of layouts.entries()){
+      const expected=createCanvas(1,1);
+      paint(expected,env.readItem(),i);
+      assert(tile.querySelector('canvas').toDataURL()===expected.toDataURL(),'stale thumbnail '+i);
+    }
+    // 只有角落两点的 Logo 缩印后会消失，普通与反白版式都应提醒。
+    const bitmap=createCanvas(400,400),g=bitmap.getContext('2d');
+    g.fillRect(0,0,1,1);g.fillRect(399,399,1,1);
+    for(const blank of [true,false]){
+      if(!blank)g.fillRect(0,0,400,400);
+      const item={...env.readItem(),brand:'',logo:env.logoBitmap(bitmap)};
+      for(const style of [0,2])assert.equal(paint(createCanvas(1,1),item,style).logoBlank,blank);
+    }
+  }
+  env.labelPaint=paint;
+  require('./sample.cjs')(env);
+  console.log('PASS responsive thumbnails and single date rendering');
+}
 all('pincle');
 paste(source);
 const shot=all('ethiopia');

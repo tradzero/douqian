@@ -1,12 +1,19 @@
 // 日历使用本地日期。原文没有年份时仅推断日历的位置，标签保留月日。
 const twoDigits=x=>String(x).padStart(2,"0");
-function nativeDate(s){
-  if(!checkBeanDate(s))return "";
+function parseBeanDate(s){
   const m=s.match(/^(?:(\d{4})[.\/年-])?(\d{1,2})[.\/月-](\d{1,2})日?$/);
-  if(!m)return "";
-  const now=new Date(),month=+m[2],day=+m[3];
-  let year=m[1]?+m[1]:now.getFullYear();
-  if(!m[1]){
+  if(!m)return null;
+  const year=+m[1]||0,month=+m[2],day=+m[3];
+  if((m[1]&&year<1000)||month<1||month>12||day<1||day>new Date(year||2000,month,0).getDate())return null;
+  return {year,month,day};
+}
+function nativeDate(s){
+  const date=parseBeanDate(s);
+  if(!date)return "";
+  let {year,month,day}=date;
+  if(!year){
+    const now=new Date();
+    year=now.getFullYear();
     if(month*100+day>(now.getMonth()+1)*100+now.getDate())year--;
     while(new Date(year,month,0).getDate()<day)year--;
   }
