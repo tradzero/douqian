@@ -397,7 +397,11 @@ async function photoImport(){
   assert.equal(clip,el.photoPrompt.value);
   assert.deepEqual(clip.split('\n').slice(-12),sheet.map(line=>line.split('：')[0]+'：-'));
   assert.match(clip,/仅未标烘焙日时填明确的生产日期/);
-  assert.match(clip,/不从豆名推断/);
+  assert.match(clip,/豆名可能是品种名.*先问我.*等待回复/);
+  const confirmed=env.parseBeanSheet(reply.replace('晨雾','铁皮卡').replace('波旁 / 铁皮卡','铁皮卡'),true);
+  assert.equal(confirmed.fields.bean,'铁皮卡');
+  assert.equal(confirmed.fields.variety,'铁皮卡');
+  assert.equal(confirmed.item.details.variety,'铁皮卡');
   const sparse=reply.replace('波旁 / 铁皮卡','-').replace('桃子，红茶，蜂蜜','青苹果，柠檬汽水，蜂蜜红茶');
   const fields=env.parseBeanSheet(sparse,true).fields;
   assert.equal(fields.bean,'晨雾');
