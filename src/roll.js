@@ -1,6 +1,6 @@
 // 商品码标识耗材规格。不要根据张数推断纸型，也不保存单卷 UID 或序列号。
 const knownRolls=new Map([["6971501227750","40x30"]]);
-let currentRoll=null;
+let currentRoll=null,currentBattery=null;
 class RollChanged extends Error {}
 
 function rollKey(code){return "beanpress:roll:"+beanScope()+":"+code}
@@ -28,6 +28,10 @@ function syncRoll(){
   const visible=isB1()&&!!selected;
   $("rollBox").hidden=!visible;
   if(!visible)return;
+  const battery=currentBattery,last=!hasB1Connection(selected);
+  $("batteryText").textContent=battery==null?"电量未知":(last?"上次电量 ":"电量 ")+battery+"%";
+  $("batteryInfo").dataset.level=battery==null?"unknown":battery<=20?"low":"normal";
+  $("batteryFill").setAttribute("width",16*(battery??0)/100);
   const r=currentRoll,stock=$("stock").value,mapped=rollStock(r);
   const known=knownRolls.has(r?.code),mismatch=mapped&&mapped!==stock;
   const label=mapped?stockSize(mapped).name:r?.code?"未匹配尺寸":"手动纸型";
@@ -66,7 +70,7 @@ async function refreshRoll(){
   if(!isB1()||!selected||locked||pendingJob)return;
   const d=selected;
   locked=true;sync();
-  message("正在读取纸卷…");
+  message("正在读取纸卷和电量…");
   try{
     const roll=await usePrinter(d,p=>p.inspectRoll());
     if(selected===d)setConnectedRoll(roll);
@@ -94,7 +98,7 @@ function checkJobRoll(job,fresh){
   currentRoll=fresh;
   const before=job.roll;
   if((before?.code||"")!==(fresh?.code||"")||before?.type!==fresh?.type)
-    throw new RollChanged("纸卷信息已变化，请刷新纸卷并重新确认。");
+    throw new RollChanged("纸卷信息已变化，请点「刷新状态」后重新确认。");
   const mismatch=rollMismatch(fresh,job.stock);
   if(mismatch)throw new RollChanged(mismatch);
   if(lowPaper(fresh,job.copies)&&!lowPaper(before,job.copies))throw new RollChanged(lowPaperText);

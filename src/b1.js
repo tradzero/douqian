@@ -173,6 +173,9 @@ class B1Printer extends Printer{
     if(!this.verified)throw Error("请先识别精臣型号");
     const h=await this.ask(0xdc,[4],0xd9);
     if(h.length!==13||h[4]>1||h[5]>1)throw Error("当前固件的上盖和纸张状态格式尚未验证");
+    // 0x1001 的 13 字节 D9 载荷，h[2] 是电量。与独立查询 40/0A 的 4A 应答核对过。
+    // 该机型直接报告百分比，不能把低电量 1–4 当成旧机型的四档电量。
+    this.battery=h[2]<=100?h[2]:null;
     if(h[4])throw Error("精臣上盖未关好");
     if(h[5])throw Error("精臣未检测到标签纸");
     this.log("上盖闭合 · 已装纸"+(h[6]?"":" · 未识别纸卷标签"));

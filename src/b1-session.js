@@ -80,7 +80,10 @@ async function useB1(d,action,job){
     if(job?.imageAttempted)trace("0xD3 最高行号 "+(printer.highRow<0?"未提供":printer.highRow)+" · 期望 "+(job.paper.h-1));
     const retain=ok&&link===printer&&!printer.dead&&d.gatt.connected&&!document.hidden&&!job?.backgrounded&&
       !printer.buffer.length&&!printer.rollTimedOut;
-    if(link===printer)link=null;
+    if(link===printer){
+      currentBattery=printer.battery??null;
+      link=null;
+    }
     if(retain)keepB1(printer,unlock);
     else closeB1({printer,unlock},ok?"不保留连接":"操作中止");
   }

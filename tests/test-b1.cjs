@@ -49,6 +49,7 @@ async function run(test){
  const event={addEventListener(k,f){handlers[k]=f},removeEventListener(k){delete handlers[k]}};
  const rx=b=>handlers.characteristicvaluechanged({target:{value:new DataView(b.buffer,b.byteOffset,b.byteLength)}});
  let opens=0,requests=0,inspections=0,notifications=0,finished=false,got=0;const pixels=[];
+ let battery=100;
  const writer={...event,properties:{notify:true,writeWithoutResponse:true},async startNotifications(){
    notifications++;
    if(session==='fast'&&notifications>1)return new Promise(()=>{});
@@ -71,7 +72,7 @@ async function run(test){
      assert.equal(data[0],4);
      if(session==='two jobs'&&inspections===3)rx(send(0xd3,[1,97,1]));
      if(session==='status timeout'&&inspections===2)return;
-     reply=send(217,test==='new firmware'?[1,2]:[0x1f,0x50,0x50,0x48,test==='open'?1:0,test==='paper'?1:0,tagged&&!(test==='roll lost'&&inspections===2)?1:0,0,0,0,0,0,0]);
+     reply=send(217,test==='new firmware'?[1,2]:[0x1f,0x50,battery,0x48,test==='open'?1:0,test==='paper'?1:0,tagged&&!(test==='roll lost'&&inspections===2)?1:0,0,0,0,0,0,0]);
    }else if(c===0x1a){
      assert.equal(data.toString('hex'),'01');assert(tagged);
      reply=rollReply();
@@ -273,6 +274,22 @@ async function run(test){
  assert.equal(el.message.dataset.state,'ok',el.log.textContent);
  assert.equal(gatt.connected,test!=='roll no reply');
  assert.equal(el.linkState.textContent,gatt.connected?'已连接':'已选定 · 待连接');
+ assert.equal(el.batteryText.textContent,gatt.connected?'电量 100%':'上次电量 100%');
+ if(test==='battery'){
+   // 无 RFID 时也能取得电量，刷新不增加握手或另发 40/0A。
+   assert.deepEqual(hist,[0xc1,0xa5,0x40,0xdc]);
+   for(const percent of [0,1,3,4,20,21,65,100,101,255]){
+     battery=percent;
+     const before=hist.length;
+     await el.rollRefresh.onclick();
+     assert.deepEqual(hist.slice(before),[0xdc]);
+     assert.equal(el.batteryText.textContent,percent>100?'电量未知':'电量 '+percent+'%');
+     assert.equal(el.batteryInfo.dataset.level,percent>100?'unknown':percent<=20?'low':'normal');
+     assert.equal(+el.batteryFill.width,percent>100?0:16*percent/100);
+   }
+   assert.equal(opens,1);assert.equal(notifications,1);
+   battery=37;
+ }
  if(session){
    assert.equal(held,!['no locks','blocked'].includes(session));
    assert.deepEqual(hist,[0xc1,0xa5,0x40,0xdc,0x1a]);
@@ -283,6 +300,7 @@ async function run(test){
      if(session==='switch')el.lpSwitch.onclick();
      await new Promise(resolve=>setImmediate(resolve));
      assert(!held);assert(!gatt.connected);assert.equal(idleTimers.size,0);
+     assert(el.rollBox.hidden);assert.equal(vm.runInContext('currentBattery',env),null);
      assert.equal(el.linkState.textContent,'未连接');assert.deepEqual(Object.keys(handlers),[]);return;
    }
    if(session==='fast'){
@@ -355,6 +373,11 @@ async function run(test){
  if(!gatt.connected){assert.equal(idleTimers.size,0);assert.deepEqual(Object.keys(handlers),[])}
  assert.equal(el.copies.value,'1');assert(!el.copies.disabled);
  const previous=vm.runInContext('unresolved(profile)',env);
+ if(test==='battery'){
+   assert.equal(el.batteryText.textContent,'电量 37%');
+   assert.equal(hist.filter(c=>c===0x40).length,1);
+   expire();assert.equal(el.batteryText.textContent,'上次电量 37%');
+ }
  assert.equal(el.printText.textContent,'打印 1 张');
  if(session){
    assert.equal(requests,1);
@@ -481,7 +504,7 @@ async function run(test){
 (async()=>{for(const t of [
  ...['fast','two jobs','expire','overdue','lost','silent loss','late','hidden','cancel','switch','leave',
     'busy','no locks','blocked','notify timeout','status timeout','background print'].map(t=>'session '+t),
- 'size ack','size ack split','size ack coalesced','size ack negative','size ack flag','size ack long','size ack corrupt',
+ 'battery','size ack','size ack split','size ack coalesced','size ack negative','size ack flag','size ack long','size ack corrupt',
  'double during','double between','double resolved','double split','double unknown','double joined','double timeout','double end',
  'row split zeros','row zeros','row corrupt','row error','row garbage','row unexpected ack','row joined zeros','row excess zeros','prefixed page ack','zeros during commit',
  'poll flag','poll unknown','poll error','poll timeout','B3 early flag',

@@ -445,7 +445,7 @@ function disconnect(){
   clearJob();
   releaseIdleB1("取消选择");
   if(link)link.close();
-  currentRoll=null;
+  currentRoll=null;currentBattery=null;
   link=null;selected=null;sync();
 }
 // 两种机型都不排队延迟打印。硕方维持每次操作使用独立连接。
