@@ -52,6 +52,9 @@ class B1Printer extends Printer{
     this.buffer=[];this.highRow=-1;this.rowPacket=0;this.polling=false;
   }
   receive(event){
+    if(this.dead)return;
+    // 两次操作之间没有待答命令。迟到的数据不能交给下一次复查。
+    if(this.idle){this.fail(Error("空闲时收到额外通知，已释放连接"));return}
     const v=event.target.value,buffered=this.buffer.length;
     try{
       const part=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
@@ -150,7 +153,11 @@ class B1Printer extends Printer{
     if(!(props.notify||props.indicate)||!(props.writeWithoutResponse&&ch.writeValueWithoutResponse||props.write&&ch.writeValueWithResponse))
       throw Error("精臣蓝牙特征不匹配");
     this.notify=ch;ch.addEventListener("characteristicvaluechanged",this.receive);
+    const subscribing=Date.now();
+    this.log("GATT · 已找到精臣特征，开启通知");
     await timed(ch.startNotifications(),5000,"开启精臣通知");
+    this.assertLive();
+    this.log("GATT · 精臣通知已开启 · "+(Date.now()-subscribing)+" ms");
     const start=Date.now(),hello=await this.ask(0xc1,[1],0xc2);
     this.trace?.("首条 0xC1 · "+(Date.now()-start)+" ms");
     if(![1,2,3].includes(hello[0]))throw Error("精臣连接未确认");
@@ -184,6 +191,7 @@ class B1Printer extends Printer{
       // 只有已写入、完全无回包才按不支持 RFID 处理。断联、残帧、校验错误仍中止。
       if(!(e instanceof BleTimeout&&written&&!this.buffer.length&&!this.dead))throw e;
       this.assertLive();
+      this.rollTimedOut=true;
       this.log("读取纸卷超时，请手动核对尺寸");
       return null;
     }
@@ -213,6 +221,8 @@ class B1Printer extends Printer{
     await this.write(query);await sleep(35);
     const {w,h}=job.paper;
     await this.accepted(0x13,[h>>8,h&255,w>>8,w&255,n>>8,n&255,0,0,0,0,0,0,0],0x14);
+    // 新图像尚未发送，复查期间到达的行号仍属上一批。
+    this.highRow=-1;
     for(const [i,row] of job.rows.entries()){
       if(i%40===0)progress("精臣点阵 · "+(i+1)+" / "+job.rows.length+" 包");
       if(i===0){

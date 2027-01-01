@@ -10,7 +10,7 @@ function replaceDesign(settings,values,readyLogo){
 function restoreDesign(saved,readyLogo=null){
   profile=saved.profile==="b1pro"?"b1pro":"supvan";
   setStock(saved.stock||"50x30");
-  if(supported)message(isB1()?"请核对间隙纸尺寸，再连接精臣 B1 Pro。":"请装好 12 mm 标签带，再选择 LP0034B。");
+  if(supported)message(isB1()?"请核对间隙纸尺寸，打印前会复查纸卷。":"请装好 12 mm 标签带，再选择 LP0034B。");
   layout=saved.layout;
   $("frame").checked=saved.frame!==false;
   $("headings").checked=saved.headings!==false;

@@ -95,8 +95,10 @@ function sync(){
   $("send").disabled=locked||!active||!pendingJob;
   $("deviceName").textContent=active?selected.name.trim():printerName();
   $("connectText").textContent=active?"取消选择":"连接打印机";
-  $("linkState").className=locked?"busy":active?"on":"";
-  $("linkState").textContent=locked?(active?"通信中":"连接中"):active?"已选定 · 未占用":"未连接";
+  const connected=isB1()&&hasB1Connection(selected);
+  $("linkState").className=locked?"busy":active&&(!isB1()||connected)?"on":"";
+  const chosen=isB1()?(connected?"已连接":"已选定 · 待连接"):"已选定 · 未占用";
+  $("linkState").textContent=locked?(active?"通信中":"连接中"):active?chosen:"未连接";
   if(!supported)$("linkState").textContent="蓝牙不可用";
   $("printText").textContent=locked?(active?"请稍候…":"正在连接…"):n?"打印 "+n+" 张":"打印";
   syncRoll();
@@ -441,16 +443,17 @@ function clearJob(){
 }
 function disconnect(){
   clearJob();
+  releaseIdleB1("取消选择");
   if(link)link.close();
   currentRoll=null;
   link=null;selected=null;sync();
 }
-// 短连接是主要保障。支持 Web Locks 且共享同一存储分区的页面还会互斥，绝不排队延迟打印。
+// 两种机型都不排队延迟打印。硕方维持每次操作使用独立连接。
 async function usePrinter(d,action,job=null){
   if(link)throw Error("当前页面正在通信");
-  const Driver=isB1()?B1Printer:Printer;
+  if(isB1())return useB1(d,action,job);
   const createSession=()=>{
-    const current=new Driver(d,log,e=>log("连接异常 · "+e.message));
+    const current=new Printer(d,log,e=>log("连接异常 · "+e.message));
     current.trace=trace;
     return current;
   };
@@ -463,7 +466,6 @@ async function usePrinter(d,action,job=null){
       return await action(session);
     }finally{
       trace("会话 "+no+" · "+(Date.now()-began)+" ms · 末次状态 "+(session.lastStatus||"未收到"));
-      if(job&&isB1())trace("0xD3 最高行号 "+(session.highRow<0?"未提供":session.highRow)+" · 期望 "+(job.paper.h-1));
       session.close();
       if(session.owned)log("本页蓝牙会话结束");
     }
@@ -472,7 +474,7 @@ async function usePrinter(d,action,job=null){
     try{return await once()}
     catch(e){
       // 首条 0x11 和首张 0x12 共用一次机会。复查仍在原跨页锁内，直接调用 once，不递归。
-      if(Driver!==Printer||!(e instanceof BleTimeout)||!e.missingCheck)throw e;
+      if(!(e instanceof BleTimeout)||!e.missingCheck)throw e;
       if(job?(job.profile!=="supvan"||job.completed!==0||job.started||job.commitSent):e.opcode!==0x11)throw e;
       const eligible=()=>link===session&&!isB1()&&!document.hidden&&
         (!job||(selected===d&&job.device===d&&!job.stopAfter&&!job.backgrounded));
@@ -490,7 +492,7 @@ async function usePrinter(d,action,job=null){
     let entered=false;
     try{
       if(navigator.locks?.request){
-        return await navigator.locks.request((isB1()?"niimbot-b1pro:":"supvan-lp0034:")+ (d.id||PREFIX),{ifAvailable:true},async grant=>{
+        return await navigator.locks.request("supvan-lp0034:"+(d.id||PREFIX),{ifAvailable:true},async grant=>{
           entered=true;
           if(!grant)throw Error("另一个豆签页面正在使用这台打印机。请等它完成，当前操作未排队");
           return run();
@@ -667,14 +669,14 @@ $("send").onclick=async()=>{
     message(text);log(text);
   }
   try{
-    message("正在重新连接打印机…");
+    message(b1&&hasB1Connection(job.device)?"正在复查打印机和纸卷…":"正在重新连接打印机…");
     await usePrinter(job.device,p=>p.printJob(job,progress),job);
     if(b1&&currentRoll?.remaining!=null)
       currentRoll={...currentRoll,remaining:Math.max(0,currentRoll.remaining-job.completed)};
     const result=job.completed<job.copies?(job.backgrounded?"页面曾切到后台。":"")+"已停止连打，已完成 "+job.completed+" / "+job.copies+" 张，未启动 "+(job.copies-job.completed)+" 张。":
       b1?"B1 Pro 已确认 "+job.completed+" 张并结束任务。":"已提交 "+job.completed+" 张，打印机已回到空闲状态。";
     trace(result);log(result);
-    message(result+"已释放连接，请核对实际出纸和方向。","ok");
+    message(result+(b1&&hasB1Connection(job.device)?"":"已释放连接，")+"请核对实际出纸和方向。","ok");
   }catch(e){
     if(e instanceof RollChanged&&!job.started){
       const text="未启动打印。"+e.message;

@@ -59,7 +59,7 @@ function setConnectedRoll(roll){
   const changed=matchRoll();
   const name=rollStock(roll);
   const hint=changed?"已匹配 "+paperSize().name+"，份数已恢复为 1 张。请核对预览。":
-    name?"纸卷尺寸已匹配，蓝牙连接已释放。":"请按纸卷标注手动核对尺寸。";
+    name?"纸卷尺寸已匹配。打印前会复查纸卷。":"请按纸卷标注手动核对尺寸。";
   message(hint,"ok");
 }
 async function refreshRoll(){

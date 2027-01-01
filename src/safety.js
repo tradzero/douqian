@@ -99,7 +99,9 @@ function initSafety(){
     if(pendingJob&&(!e.key||e.key===pendingKey(profile)))showPreviousResult();
   });
   window.addEventListener("visibilitychange",()=>{
-    if(!document.hidden||!runningJob)return;
+    if(!document.hidden)return;
+    releaseIdleB1("页面转入后台");
+    if(!runningJob)return;
     const job=runningJob;
     job.backgrounded=true;
     trace("页面转入后台 · "+(job.started?"已启动":"未启动下一张"));

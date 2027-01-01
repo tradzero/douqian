@@ -15,9 +15,10 @@ function rollReply(code='6971501227750',used=1,capacity=230,type=1){
    1,20,used>>8,used&255,type,...(capacity===null?[]:[capacity>>8,capacity&255])]);
 }
 async function run(test){
+ const session=test.startsWith('session ')?test.slice(8):'';
  const rowTest=test.startsWith('row ');
  const double=test.startsWith('double ');
- const tagged=test.startsWith('roll ')||test==='batch roll'||test.startsWith('size ack')||rowTest||double;
+ const tagged=!!session||test.startsWith('roll ')||test==='batch roll'||test.startsWith('size ack')||rowTest||double;
  const size=({'40x30':'40x30','custom':'37x33','maximum':'50x350'})[test]||(tagged?'40x30':test.endsWith('tall')?'50x70':'50x30');
  const [W,H]=({'40x30':[472,354],'37x33':[437,390],'50x30':[576,354],'50x70':[576,827],'50x350':[576,4134]})[size];
  const el={},hist=[],handlers={},pageEvents={};
@@ -31,7 +32,7 @@ async function run(test){
    '5555b30b000164000c1a0000000000cbaaaa'
  ];
  const delayed=['B3 before 14','40x30','no 14','split B3','batch B3'].includes(test)||test.startsWith('size ack')||rowTest||double;
- const batch=test.startsWith('batch'),copies=double?2:test==='batch 99'?99:batch?3:1;
+ const batch=test.startsWith('batch'),copies=double||session==='fast'?2:test==='batch 99'?99:batch?3:1;
  let poll=0;
  let pages=0,clock=0;
  const make=(id)=>{
@@ -47,8 +48,12 @@ async function run(test){
  get('layouts').querySelectorAll=()=>layouts;
  const event={addEventListener(k,f){handlers[k]=f},removeEventListener(k){delete handlers[k]}};
  const rx=b=>handlers.characteristicvaluechanged({target:{value:new DataView(b.buffer,b.byteOffset,b.byteLength)}});
- let opens=0,requests=0,finished=false,got=0;const pixels=[];
- const writer={...event,properties:{notify:true,writeWithoutResponse:true},async startNotifications(){},async writeValueWithoutResponse(bytes){
+ let opens=0,requests=0,inspections=0,notifications=0,finished=false,got=0;const pixels=[];
+ const writer={...event,properties:{notify:true,writeWithoutResponse:true},async startNotifications(){
+   notifications++;
+   if(session==='fast'&&notifications>1)return new Promise(()=>{});
+   if(session==='notify timeout')return new Promise(()=>{});
+ },async writeValueWithoutResponse(bytes){
    let b=Buffer.from(bytes);if(b[0]===3){assert.equal(b.toString('hex'),'035555c10101c1aaaa');b=b.subarray(1)}
    assert.equal(b.readUInt16BE(0),0x5555);assert.equal(b.readUInt16BE(b.length-2),0xaaaa);
    assert.equal(b.subarray(2,-2).reduce((a,x)=>a^x,0),0);
@@ -62,21 +67,24 @@ async function run(test){
       reply=send(72,[16,test==='B1'||(test==='swap'&&opens===2)?0:1]);
       if(test==='bad crc')reply[6]^=1;
    }else if(c===220){
+     inspections++;
      assert.equal(data[0],4);
-     reply=send(217,test==='new firmware'?[1,2]:[0x1f,0x50,0x50,0x48,test==='open'?1:0,test==='paper'?1:0,tagged&&!(test==='roll lost'&&opens===2)?1:0,0,0,0,0,0,0]);
+     if(session==='two jobs'&&inspections===3)rx(send(0xd3,[1,97,1]));
+     if(session==='status timeout'&&inspections===2)return;
+     reply=send(217,test==='new firmware'?[1,2]:[0x1f,0x50,0x50,0x48,test==='open'?1:0,test==='paper'?1:0,tagged&&!(test==='roll lost'&&inspections===2)?1:0,0,0,0,0,0,0]);
    }else if(c===0x1a){
      assert.equal(data.toString('hex'),'01');assert(tagged);
      reply=rollReply();
-     if(test==='roll unknown'||test==='roll swap'&&opens===2)reply=rollReply('UNKNOWN-CODE');
+     if(test==='roll unknown'||test==='roll swap'&&inspections===2)reply=rollReply('UNKNOWN-CODE');
      if(test==='roll capacity absent')reply=rollReply('TEST',1,null);
      if(test==='roll short')reply=send(0x1b,[0]);
-     if(test==='roll no reply'||test==='roll timeout after'&&opens===2)return;
+     if(test==='roll no reply'||test==='roll timeout after'&&inspections===2)return;
      if(test==='roll partial'){rx(reply.subarray(0,9));return}
      if(test==='roll checksum')reply[8]^=1;
      if(test==='roll invalid')reply=send(0x1b,[...Array(8).fill(1),250,...Array(7).fill(0)]);
      if(test==='roll unsupported')reply=rollReply('TEST',1,230,3);
-     if(test==='roll low'||test==='roll became low'&&opens===2)reply=rollReply(undefined,230);
-     if(test==='roll refresh'&&opens===2)reply=rollReply(undefined,9);
+     if(test==='roll low'||test==='roll became low'&&inspections===2)reply=rollReply(undefined,230);
+     if(test==='roll refresh'&&inspections===2)reply=rollReply(undefined,9);
      if(test==='roll split'){rx(reply.subarray(0,17));reply=reply.subarray(17)}
    }else if(c===33||c===35){assert.equal(data[0],c===33?3:1);reply=send(c+16,[1])}
    else if(c===1){assert.deepEqual([...data],[0,copies,0,0,0,0,0,1,0]);reply=send(2,[test==='refused'?0:1])}
@@ -154,6 +162,10 @@ async function run(test){
    }
    else if(c===0x84||c===0x85){
     if(test==='disconnect'){gatt.connected=false;handlers.gattserverdisconnected();return}
+    if(session==='background print'&&!got){
+      env.document.hidden=true;pageEvents.visibilitychange();
+      assert(gatt.connected);assert(held);assert.equal(idleTimers.size,0);
+    }
     assert.equal(data.readUInt16BE(0),got);
     // 实机先报告行号 149，传图过程中另有一条独立四零通知。其余异常为模拟注入。
     if(rowTest&&got>=150&&!writer.injected){
@@ -194,17 +206,42 @@ async function run(test){
    if(test==='wrong page ack'&&c===0xe3)reply=send(0xe4,[2]);
    if(test==='short rows'&&c===0xe3)reply=Buffer.concat([send(0xd3,[0,61]),send(0xe4,[1])]);
    if(test==='no rows report'&&c===0xe3)reply=send(0xe4,[1]);
+   if(session==='two jobs'&&inspections===3&&c===0xe3)reply=send(0xe4,[1]);
    if(test==='zero progress'&&c===0xa3&&finished){pages=1;reply=send(0xb3,[0,1,0,0])}
    if(test==='fragmented'){for(const item of reply)rx(Buffer.from([item]))}else rx(reply);
  }};
- const gatt={connected:false,async connect(){opens++;this.connected=true;return this},disconnect(){this.connected=false},
+ const gatt={connected:false,async connect(){
+   opens++;this.connected=true;return this;
+ },disconnect(){this.connected=false},
  async getPrimaryService(id){assert.equal(id,svc);return {async getCharacteristic(key){assert.equal(key,characteristic);return writer}}}};
  const bluetooth={async requestDevice(o){
     requests++;assert.equal(o.filters[0].namePrefix,'B1');assert.equal(o.optionalServices[0],svc);
     return {...event,gatt,id:'test',name:'B1-ABC'};
  }};
  const env={window:{isSecureContext:true,location:{protocol:'content:'},addEventListener(k,f){pageEvents[k]=f}},navigator:{userAgent:'Android',bluetooth},
- document:{getElementById:get,createElement:make,querySelector:()=>make('tape')},setTimeout:(f,n)=>setTimeout(f,n>2000?120:0),clearTimeout};
+ document:{getElementById:get,createElement:make,querySelector:()=>make('tape')},setTimeout(f,n){
+   if(n===60000){const timer={fire:f};idleTimers.add(timer);return timer}
+   return setTimeout(f,n>2000?120:0);
+ },clearTimeout(timer){if(!idleTimers.delete(timer))clearTimeout(timer)}};
+ const idleTimers=new Set();
+ function expire(){
+   assert.equal(idleTimers.size,1);
+   clock+=60000;
+   [...idleTimers][0].fire();
+   assert.equal(idleTimers.size,0);assert(!gatt.connected);
+   assert.equal(el.linkState.textContent,'已选定 · 待连接');
+ }
+ let held=false,locks=0;
+ if(session&&session!=='no locks'){
+   env.navigator.locks={async request(key,options,run){
+     locks++;
+     assert.equal(key,'niimbot-b1pro:test');assert(options.ifAvailable);
+     if(session==='busy'||held)return run(null);
+     if(session==='blocked')throw Object.assign(Error('blocked'),{name:'SecurityError'});
+     held=true;
+     try{return await run({})}finally{held=false}
+   }};
+ }
  env.Date=class extends Date{static now(){return clock}};
  vm.runInNewContext(scripts,env);assert.equal(requests,0);assert.equal(el.preview.width,440);
  require('./sample.cjs')(env,true);
@@ -222,19 +259,46 @@ async function run(test){
   layouts[0].onclick();
  }
  if(test==='roll match'){el.stock.value='50x70';el.stock.onchange();el.copies.value='8'}
- await el.connect.onclick();assert.equal(requests,1);assert.equal(opens,1);assert(!gatt.connected);assert(hist.every(c=>[193,165,64,220,26].includes(c)));
+ await el.connect.onclick();assert.equal(requests,1);
+ if(session==='busy'||session==='notify timeout'){
+   assert.equal(el.message.dataset.state,'error');assert(!held);assert(!gatt.connected);
+   assert.equal(opens,session==='busy'?0:1);assert.equal(hist.length,0);
+   assert.match(el.message.textContent,session==='busy'?/未排队/:/开启精臣通知超时/);return;
+ }
+ assert.equal(opens,1);assert(hist.every(c=>[193,165,64,220,26].includes(c)));
  assert(!el.log.textContent.includes('01 02 03 04 05 06 07 08'));
  if(['bad protocol','B1','bad crc','timeout','open','paper','new firmware','roll checksum','roll partial'].includes(test)){
-   assert.equal(el.message.dataset.state,'error',test);assert.equal(el.linkState.textContent,'未连接');return;
+   assert(!gatt.connected);assert.equal(el.message.dataset.state,'error',test);assert.equal(el.linkState.textContent,'未连接');return;
  }
  assert.equal(el.message.dataset.state,'ok',el.log.textContent);
+ assert.equal(gatt.connected,test!=='roll no reply');
+ assert.equal(el.linkState.textContent,gatt.connected?'已连接':'已选定 · 待连接');
+ if(session){
+   assert.equal(held,!['no locks','blocked'].includes(session));
+   assert.deepEqual(hist,[0xc1,0xa5,0x40,0xdc,0x1a]);
+   assert.equal(idleTimers.size,1);
+   if(['cancel','leave','switch'].includes(session)){
+     if(session==='cancel')await el.connect.onclick();
+     if(session==='leave')pageEvents.pagehide();
+     if(session==='switch')el.lpSwitch.onclick();
+     await new Promise(resolve=>setImmediate(resolve));
+     assert(!held);assert(!gatt.connected);assert.equal(idleTimers.size,0);
+     assert.equal(el.linkState.textContent,'未连接');assert.deepEqual(Object.keys(handlers),[]);return;
+   }
+   if(session==='fast'){
+     const stale=[...idleTimers][0].fire;
+     clock+=1000;await el.rollRefresh.onclick();stale();
+     assert(held);assert(gatt.connected);assert.equal(idleTimers.size,1);
+     assert.deepEqual(hist.slice(5),[0xdc,0x1a]);
+   }
+ }
  if(test==='roll match'){
    assert.equal(el.stock.value,'40x30');assert.equal(el.copies.value,'1');assert.equal(el.preview.width,472);
    assert.equal(vm.runInContext('preferredStock',env),'50x70');
    assert.match(el.rollTitle.textContent,/预计剩余 229 张/);assert.equal(el.rollRemember.hidden,true);
  }
  if(test==='roll refresh'){
-   await el.rollRefresh.onclick();assert.equal(opens,2);assert(!gatt.connected);
+   await el.rollRefresh.onclick();assert.equal(opens,1);assert(gatt.connected);assert.equal(notifications,1);
    assert.match(el.rollTitle.textContent,/预计剩余 221 张/);assert(!hist.includes(0x21));return;
  }
  if(test==='roll mismatch'||test==='roll unsupported'){
@@ -254,8 +318,8 @@ async function run(test){
    assert.equal(el.stock.value,'37x33');await el.rollRemember.onclick();assert.equal(store.size,0);return;
  }
  if(['roll capacity absent','roll short','roll no reply','roll invalid'].includes(test))assert.match(el.rollTitle.textContent,/余量未知/);
- if(test==='switch'){el.lpSwitch.onclick();assert.equal(el.preview.width,440);assert.equal(el.linkState.textContent,'未连接');return}
- if(batch||double){el.copies.value=String(copies);el.copies.oninput();assert.equal(el.printText.textContent,'打印 '+copies+' 张')}
+ if(test==='switch'){el.lpSwitch.onclick();assert(!gatt.connected);assert.equal(el.preview.width,440);assert.equal(el.linkState.textContent,'未连接');return}
+ if(batch||copies>1){el.copies.value=String(copies);el.copies.oninput();assert.equal(el.printText.textContent,'打印 '+copies+' 张')}
  if(test==='size ack'){
    vm.runInContext('pendingLocal.set(profile,{model:profile,id:"old",copies:1,paper:"40 × 30 mm",detail:"old"});sync()',env);
    assert.equal(el.printText.textContent,'打印 1 张');
@@ -268,11 +332,56 @@ async function run(test){
    assert.match(el.paperHint.textContent,/一次提交/);assert(el.copies.disabled);el.copies.value='4';
  }
  if(test==='cancel'){el.cancel.onclick();await el.send.onclick();assert.equal(opens,1);return}
+ const reconnect=['expire','overdue','lost','hidden','late','silent loss'].includes(session);
+ if(test==='swap'||session==='expire')expire();
+ if(session==='overdue')clock+=61000; // 后台计时器尚未回调
+ if(session==='late')rx(send(0x1b,[0]));
+ if(session==='lost'||session==='silent loss'){
+   gatt.connected=false;if(session==='lost')handlers.gattserverdisconnected();
+ }
+ if(session==='hidden'){
+   env.document.hidden=true;pageEvents.visibilitychange();env.document.hidden=false;
+ }
+ if(['lost','hidden','late','expire'].includes(session)){
+   await new Promise(resolve=>setImmediate(resolve));
+   assert(!held);assert(!gatt.connected);assert.equal(idleTimers.size,0);
+   assert.equal(el.linkState.textContent,'已选定 · 待连接');
+   assert.deepEqual(Object.keys(handlers),[]);assert(el.confirmPrint.open);
+ }
  const result=el.send.onclick();assert(el.lpSwitch.disabled);await el.send.onclick();await result;
- assert.equal(opens,2);assert(!gatt.connected);assert(hist.filter(c=>c===1).length<=1);
+ assert.equal(opens,reconnect||['swap','roll no reply'].includes(test)?2:1);
+ assert.equal(notifications,opens);assert(hist.filter(c=>c===1).length<=1);
+ assert.equal(gatt.connected,el.message.dataset.state==='ok'&&test!=='roll no reply'&&session!=='background print',test);
+ if(!gatt.connected){assert.equal(idleTimers.size,0);assert.deepEqual(Object.keys(handlers),[])}
  assert.equal(el.copies.value,'1');assert(!el.copies.disabled);
  const previous=vm.runInContext('unresolved(profile)',env);
  assert.equal(el.printText.textContent,'打印 1 张');
+ if(session){
+   assert.equal(requests,1);
+   assert.equal(locks,session==='no locks'?0:opens);
+   if(session==='status timeout'){
+     assert(!held);assert(!gatt.connected);assert(!previous);
+     assert.match(el.message.textContent,/0xDC.*超时/);assert.deepEqual(hist.slice(5),[0xdc]);return;
+   }
+   assert.equal(el.message.dataset.state,'ok',el.log.textContent);
+   if(reconnect)assert.deepEqual(hist.slice(5,10),[0xc1,0xa5,0x40,0xdc,0x1a]);
+   else assert.deepEqual(hist.slice(5,7),[0xdc,0x1a]);
+   assert.equal(held,!['no locks','blocked','background print'].includes(session));
+   assert.equal(hist.filter(c=>c===0xe3).length,1);assert.equal(pages,copies);
+   if(session==='two jobs'){
+     assert.match(el.log.textContent,/最高行号 353/);
+     got=0;finished=false;pages=0;pixels.length=0;
+     await el.print.onclick();await el.send.onclick();
+     assert.equal(el.message.dataset.state,'ok',el.log.textContent);
+     assert.match(el.log.textContent,/最高行号 未提供/);
+     assert.equal(opens,1);assert.equal(notifications,1);assert.equal(locks,1);
+     assert.equal(inspections,3);
+     for(const cmd of [1,0xe3,0xf3])assert.equal(hist.filter(c=>c===cmd).length,2);
+   }
+   if(gatt.connected)expire();
+   await new Promise(resolve=>setImmediate(resolve));assert(!held);assert.deepEqual(Object.keys(handlers),[]);
+   return;
+ }
  if(test==='size ack')assert(!previous);
  if(double){
    assert.equal(hist.filter(c=>c===0xe3).length,1);
@@ -369,7 +478,10 @@ async function run(test){
  const recovered=pixels.join('');assert.equal(recovered.length,d.length/4);
  for(let i=0;i<recovered.length;i++)assert.equal(+recovered[i],d[i*4]===0?1:0);
 }
-(async()=>{for(const t of ['size ack','size ack split','size ack coalesced','size ack negative','size ack flag','size ack long','size ack corrupt',
+(async()=>{for(const t of [
+ ...['fast','two jobs','expire','overdue','lost','silent loss','late','hidden','cancel','switch','leave',
+    'busy','no locks','blocked','notify timeout','status timeout','background print'].map(t=>'session '+t),
+ 'size ack','size ack split','size ack coalesced','size ack negative','size ack flag','size ack long','size ack corrupt',
  'double during','double between','double resolved','double split','double unknown','double joined','double timeout','double end',
  'row split zeros','row zeros','row corrupt','row error','row garbage','row unexpected ack','row joined zeros','row excess zeros','prefixed page ack','zeros during commit',
  'poll flag','poll unknown','poll error','poll timeout','B3 early flag',
