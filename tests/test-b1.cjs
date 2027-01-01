@@ -274,7 +274,8 @@ async function run(test){
  assert.equal(el.message.dataset.state,'ok',el.log.textContent);
  assert.equal(gatt.connected,test!=='roll no reply');
  assert.equal(el.linkState.textContent,gatt.connected?'已连接':'已选定 · 待连接');
- assert.equal(el.batteryText.textContent,gatt.connected?'电量 100%':'上次电量 100%');
+ assert.equal(el.batteryLabel.textContent,gatt.connected?'电量':'上次电量');
+ assert.equal(el.batteryText.textContent,'100%');
  if(test==='battery'){
    // 无 RFID 时也能取得电量，刷新不增加握手或另发 40/0A。
    assert.deepEqual(hist,[0xc1,0xa5,0x40,0xdc]);
@@ -283,7 +284,8 @@ async function run(test){
      const before=hist.length;
      await el.rollRefresh.onclick();
      assert.deepEqual(hist.slice(before),[0xdc]);
-     assert.equal(el.batteryText.textContent,percent>100?'电量未知':'电量 '+percent+'%');
+     assert.equal(el.batteryLabel.textContent,'电量');
+     assert.equal(el.batteryText.textContent,percent>100?'未知':percent+'%');
      assert.equal(el.batteryInfo.dataset.level,percent>100?'unknown':percent<=20?'low':'normal');
      assert.equal(+el.batteryFill.width,percent>100?0:16*percent/100);
    }
@@ -313,11 +315,12 @@ async function run(test){
  if(test==='roll match'){
    assert.equal(el.stock.value,'40x30');assert.equal(el.copies.value,'1');assert.equal(el.preview.width,472);
    assert.equal(vm.runInContext('preferredStock',env),'50x70');
-   assert.match(el.rollTitle.textContent,/预计剩余 229 张/);assert.equal(el.rollRemember.hidden,true);
+   assert.equal(el.rollTitle.textContent,'40 × 30 mm');assert.equal(el.rollRemaining.textContent,'229 张');
+   assert.equal(el.rollCode.hidden,false);assert.equal(el.rollRemember.hidden,true);
  }
  if(test==='roll refresh'){
    await el.rollRefresh.onclick();assert.equal(opens,1);assert(gatt.connected);assert.equal(notifications,1);
-   assert.match(el.rollTitle.textContent,/预计剩余 221 张/);assert(!hist.includes(0x21));return;
+   assert.equal(el.rollRemaining.textContent,'221 张');assert(!hist.includes(0x21));return;
  }
  if(test==='roll mismatch'||test==='roll unsupported'){
    if(test==='roll mismatch'){el.stock.value='50x30';el.stock.onchange()}
@@ -335,7 +338,7 @@ async function run(test){
    el.stock.value='50x30';el.stock.onchange();await el.rollRefresh.onclick();
    assert.equal(el.stock.value,'37x33');await el.rollRemember.onclick();assert.equal(store.size,0);return;
  }
- if(['roll capacity absent','roll short','roll no reply','roll invalid'].includes(test))assert.match(el.rollTitle.textContent,/余量未知/);
+ if(['roll capacity absent','roll short','roll no reply','roll invalid'].includes(test))assert.equal(el.rollRemaining.textContent,'未知');
  if(test==='switch'){el.lpSwitch.onclick();assert(!gatt.connected);assert.equal(el.preview.width,440);assert.equal(el.linkState.textContent,'未连接');return}
  if(batch||copies>1){el.copies.value=String(copies);el.copies.oninput();assert.equal(el.printText.textContent,'打印 '+copies+' 张')}
  if(test==='size ack'){
@@ -344,7 +347,10 @@ async function run(test){
  }
  await el.print.onclick();assert(el.confirmPrint.open,[el.message.textContent,el.warning.textContent,el.log.textContent].join("\n"));assert.equal(el.proof.height,H);assert.equal(opens,1);
  assert.equal(el.previousResult.hidden,test!=='size ack');
- if(test==='roll low'){assert.match(el.confirmRoll.textContent,/剩余 0 张/);assert.match(el.confirmRoll.textContent,/不足/);el.cancel.onclick();return}
+ if(test==='roll low'){
+   assert.equal(el.rollRemaining.textContent,'0 张');assert.equal(el.rollRemaining.dataset.low,'true');
+   assert.match(el.confirmRoll.textContent,/剩余 0 张/);assert.match(el.confirmRoll.textContent,/不足/);el.cancel.onclick();return;
+ }
  if(batch){
    assert.equal(el.sendText.textContent,'确认打印 '+copies+' 张');
    assert.match(el.paperHint.textContent,/一次提交/);assert(el.copies.disabled);el.copies.value='4';
@@ -374,9 +380,9 @@ async function run(test){
  assert.equal(el.copies.value,'1');assert(!el.copies.disabled);
  const previous=vm.runInContext('unresolved(profile)',env);
  if(test==='battery'){
-   assert.equal(el.batteryText.textContent,'电量 37%');
+   assert.equal(el.batteryLabel.textContent,'电量');assert.equal(el.batteryText.textContent,'37%');
    assert.equal(hist.filter(c=>c===0x40).length,1);
-   expire();assert.equal(el.batteryText.textContent,'上次电量 37%');
+   expire();assert.equal(el.batteryLabel.textContent,'上次电量');assert.equal(el.batteryText.textContent,'37%');
  }
  assert.equal(el.printText.textContent,'打印 1 张');
  if(session){
@@ -457,8 +463,8 @@ async function run(test){
    assert.equal(el.message.dataset.state,'error');assert(!previous);assert.match(el.message.textContent,/未启动/);
    assert(!hist.some(c=>[0x21,0x23,1,0x13,0x84,0x85,0xe3].includes(c)));return;
  }
- if(test==='roll match'||test==='roll split')assert.match(el.rollTitle.textContent,/剩余 228 张/);
- if(test==='batch roll')assert.match(el.rollTitle.textContent,/剩余 226 张/);
+ if(test==='roll match'||test==='roll split')assert.equal(el.rollRemaining.textContent,'228 张');
+ if(test==='batch roll')assert.equal(el.rollRemaining.textContent,'226 张');
  if(test==='no 14'||test.startsWith('B3 ')&&!delayed){
    assert.equal(el.message.dataset.state,'error');assert(!previous);
    assert.equal(got,0);assert(!hist.includes(0xe3));

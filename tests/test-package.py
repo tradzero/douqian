@@ -26,6 +26,8 @@ app = (site / "index.html").read_text(encoding="utf-8")
 release = json.loads(Path("package.json").read_bytes())["version"].split("-")[0]
 display = re.sub(r"\.0$", "", release)
 for html in (single, app):
+    assert html.count('id="rollBox"') == 1
+    assert html.index('<header>') < html.index('id="connect"') < html.index('id="rollBox"') < html.index('</header>')
     assert "__APP_VERSION__" not in html and f'const APP_VERSION="{display}"' in html
     assert f"v{display} β</title>" in html and f"<small>v{display} β</small>" in html
 assert 'data-pwa src="./pwa.js"' in app and '<script data-pwa' not in single

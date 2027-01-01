@@ -407,24 +407,44 @@ ol{padding-left:22px}
 #stock{width:100%;min-width:0;padding:9px 6px;border:1px solid #cdd7cf;border-radius:9px;font:inherit;background:white;color:var(--green);font-weight:600}
 #stockEdit{padding:0 10px;min-height:42px;font-size:14px}
 #stockDialog{width:390px}
-#rollBox{margin-top:10px;padding:6px 12px 9px;background:#f8fbf6;border:1px solid #ceddd1;border-radius:12px;font-size:14px;color:var(--green)}
-#rollBox .between{gap:6px;margin:0}
-.rollStats{display:flex;align-items:center;flex-wrap:wrap;gap:3px 14px}
-#batteryInfo{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-#batteryInfo[data-level=low]{color:#93400c}
-#batteryInfo[data-level=unknown]{color:var(--muted)}
+#rollBox{margin-bottom:14px;padding:12px 18px;background:#eaf2eb;border:1px solid #d4e3d8;border-radius:14px;color:var(--green)}
+.rollBar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:24px;align-items:center}
+.rollStats{display:flex;align-items:center;gap:24px;margin:0;font-variant-numeric:tabular-nums}
+.rollStats>div+div{border-left:1px solid #cbdcd0;padding-left:24px}
+.rollStats dt,.rollMeta{font-size:12px;color:#51695d}
+.rollStats dd{margin:2px 0 0;font-size:17px;font-weight:650;line-height:1.3;white-space:nowrap}
+#batteryInfo dd{display:flex;align-items:center;gap:6px}
+#batteryInfo[data-level=low] dd,#rollRemaining[data-low=true],#rollWarning,#confirmRoll[data-warn=true]{color:#93400c}
+#batteryInfo[data-level=unknown] dd{color:var(--muted)}
 #batteryInfo[data-level=unknown] svg{display:none}
-#rollBox button{font-size:13px;min-height:36px;padding:0 9px;flex-shrink:0}
-#rollRefresh{background:#e3eee5;color:var(--green)}
-#rollBox .outline{margin:7px 6px 0 0}
-#rollInfo{font-size:12px;color:#476354;margin-top:3px;overflow-wrap:anywhere}
-#rollTitle,#rollInfo{word-break:keep-all;text-wrap:balance}
-#rollWarning,#confirmRoll[data-warn=true]{color:#8c4315}
-#rollWarning{font-size:13px;margin-top:5px;font-weight:600}
-@media(max-width:380px){
- #rollBox{padding-inline:9px;font-size:13px}
- #rollBox #rollRefresh{padding-inline:5px}
- #rollInfo{letter-spacing:-.015em}
+.rollMeta{display:grid;gap:2px;overflow-wrap:anywhere;word-break:keep-all}
+#rollBox button{font-size:13px;min-height:40px;padding:0 12px}
+#rollRefresh{background:var(--paper);border:1px solid #c6dace;border-radius:10px;color:var(--green);font-weight:600}
+#rollRefresh svg{width:17px;height:17px}
+#rollWarning{font-size:13px;margin-top:8px;font-weight:600}
+#rollBox .outline{margin:8px 6px 0 0}
+@media(max-width:900px){
+ #rollBox{margin-bottom:10px;padding:10px 13px}
+ .rollBar{grid-template-columns:minmax(0,1fr) auto;gap:8px 14px}
+ .rollStats{justify-content:space-between;gap:6px}
+ .rollStats>div+div{border:0;padding:0}
+ .rollStats dd{font-size:16px}
+ .rollMeta{grid-area:2 / 1 / 3 / -1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px}
+}
+@media(max-width:500px){
+ #rollBox #rollRefresh{padding:0;width:40px}
+ #rollRefresh span{display:none}
+ #rollRefresh svg{width:19px;height:19px}
+ .rollBar{column-gap:12px}
+ .rollStats dd{font-size:15px}
+ #batteryInfo svg{width:20px}
+}
+@media(max-width:370px){
+ #rollBox{padding:9px}
+ .rollBar{column-gap:8px}
+ .rollStats dd{font-size:13px}
+ #batteryInfo dd{gap:4px}
+ .rollMeta{font-size:11px}
 }
 .stockInputs{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:12px;margin-top:16px}
 .stockInputs span{line-height:43px;color:var(--muted)}
